@@ -475,8 +475,9 @@ export function observarTarefasDaFicha(protocolo, callback, onErro) {
     ];
     const atuais = fontes.map(() => []);
     const prontas = fontes.map(() => false);
+    const falhas = fontes.map(() => false);
     const emitir = () => {
-        if (!prontas.every(Boolean)) return;
+        if (!prontas.every(Boolean) || falhas.some(Boolean)) return;
         const mapa = new Map();
         atuais.flat().forEach(t => mapa.set(`${t.colecao}/${t.docId}`, t));
         callback([...mapa.values()]);
@@ -486,9 +487,16 @@ export function observarTarefasDaFicha(protocolo, callback, onErro) {
         snap => {
             atuais[i] = snap.docs.map(d => ({ docId: d.id, colecao, ...d.data() }));
             prontas[i] = true;
+            falhas[i] = false;
             emitir();
         },
-        err => { prontas[i] = true; console.warn(`[SV] Não foi possível ler ${colecao}:`, err); onErro?.(err); emitir(); }
+        err => {
+            prontas[i] = true;
+            falhas[i] = true;
+            console.warn(`[SV] Não foi possível ler ${colecao}:`, err);
+            onErro?.(err);
+            emitir();
+        }
     ));
     return () => cancelar.forEach(c => c());
 }

@@ -19,13 +19,19 @@ async function iniciar() {
     folha.innerHTML = htmlFicha(ficha);
     // Resultados lançados no Mural aparecem na ficha em tempo real
     let primeiraLeitura = true;
+    let avisoFalhaMural = false;
     observarTarefasDaFicha(protocolo, tarefas => {
+        avisoFalhaMural = false;
         ficha = fichaComResultadosDoMural(fichaSalva, tarefas);
         folha.innerHTML = htmlFicha(ficha);
         if (primeiraLeitura) {
             primeiraLeitura = false;
             if (new URLSearchParams(location.search).get('imprimir') === '1') setTimeout(() => window.print(), 400);
         }
+    }, () => {
+        if (avisoFalhaMural) return;
+        avisoFalhaMural = true;
+        mostrarAviso('Não foi possível sincronizar os resultados do Mural. A ficha pode estar desatualizada.', 'erro');
     });
     const id = encodeURIComponent(protocolo);
     document.getElementById('btn-editar').href = `sv-requisicao.html?id=${id}`;

@@ -74,7 +74,7 @@ function exameRaivaImunofluorescencia(tarefa) {
 }
 
 function nomeExame(tarefa) {
-  if (exameRaivaImunofluorescencia(tarefa)) return 'Exame: Imunofluorescência RAIVA';
+  if (exameRaivaImunofluorescencia(tarefa)) return 'IFA- RAIVA';
   const limparNome = valor => String(valor || '').trim().replace(/^Outros\s*:\s*/i, '');
   const ficha = limparNome(tarefa.exameFichaNome);
   const tipo = limparNome(tarefa.tipo);
