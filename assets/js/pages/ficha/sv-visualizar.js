@@ -59,7 +59,7 @@ document.getElementById('btn-word').addEventListener('click', async (e) => {
     btn.disabled = true;
     btn.innerHTML = '<i class="bi bi-hourglass-split"></i> Gerando…';
     try {
-        await baixarWord(ficha);
+        await baixarWord(folha.querySelector('.ficha-sv'), ficha);
         mostrarAviso('Documento Word gerado.');
     } catch (err) {
         console.error(err);

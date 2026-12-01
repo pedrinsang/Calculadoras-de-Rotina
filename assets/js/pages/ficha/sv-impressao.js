@@ -261,7 +261,7 @@ function carregarDocx() {
     return docxPromise;
 }
 
-export async function baixarWord(ficha) {
+async function baixarWordLegado(ficha) {
     const {
         Document, Paragraph, TextRun, Packer, AlignmentType,
         Table, TableRow, TableCell, WidthType
@@ -417,5 +417,59 @@ export async function baixarWord(ficha) {
     link.href = url;
     link.download = `Ficha_${protocolo}.docx`;
     link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export async function baixarWord(elemento, ficha) {
+    if (!elemento) throw new Error('Não foi possível localizar a ficha para gerar o Word.');
+
+    const clone = elemento.cloneNode(true);
+    clone.querySelectorAll('img').forEach(img => {
+        const origem = img.getAttribute('src');
+        if (origem) img.src = new URL(origem, location.href).href;
+    });
+    clone.querySelectorAll('.rodape-ficha').forEach(rodape => rodape.remove());
+
+    const urlsCss = [
+        '../../assets/css/pages/sv-ficha-impressa.css',
+        '../../assets/css/pages/sv-fichas.css'
+    ];
+    const estilos = await Promise.all(urlsCss.map(async url => {
+        try {
+            const resposta = await fetch(new URL(url, location.href));
+            return resposta.ok ? await resposta.text() : '';
+        } catch (_) {
+            return '';
+        }
+    }));
+
+    const protocolo = String(ficha.protocolo || 'SV').replace(/[\\/:*?"<>|\s]+/g, '_');
+    const titulo = String(ficha.protocolo || 'SV')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    const documento = `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Ficha ${titulo}</title>
+  <style>
+    ${estilos.join('\n')}
+    @page { size: A4 portrait; margin: 10mm 10mm 16mm; }
+    body { background: #fff; margin: 0; font-family: Arial, Helvetica, sans-serif; }
+    .folha { width: 190mm; max-width: none; margin: 0 auto; padding: 0; box-shadow: none; }
+    .ficha-sv { width: 190mm; min-width: 0; --mm: 1mm; --pt: 1pt; }
+  </style>
+</head>
+<body><div class="folha">${clone.outerHTML}</div></body>
+</html>`;
+    const blob = new Blob(['\ufeff', documento], { type: 'application/msword;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `Ficha_${protocolo}.doc`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
