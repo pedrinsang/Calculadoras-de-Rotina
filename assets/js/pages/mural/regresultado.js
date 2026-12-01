@@ -615,61 +615,64 @@ async function registrarResultadoPCRDuplo(tarefa, tarefaRef, alvos) {
 
 // Função para PCR simples (sem seleção de DNA/RNA)
 async function registrarResultadoMolecularSimples(tarefa, tarefaRef) {
-    // Array de amostras baseado na quantidade
-    const amostras = [];
-    for (let i = 0; i < tarefa.quantidade; i++) {
-        amostras.push({
-            id: i + 1,
-            identificacao: tarefa.resultados?.amostras?.[i]?.identificacao || "",
-            resultado: tarefa.resultados?.amostras?.[i]?.resultado || ""
-        });
-    }
-
-    // Criar o modal
+    const existentes = Array.isArray(tarefa.resultados?.amostras) ? tarefa.resultados.amostras : [];
+    const quantidadeInicial = Math.max(Number(tarefa.quantidade) || 1, existentes.length, 1);
+    const amostras = Array.from({ length: quantidadeInicial }, (_, index) => {
+        const anterior = existentes[index] || {};
+        return {
+            id: index + 1,
+            tipoAgente: anterior.tipoAgente || anterior.agente || tarefa.alvo || '',
+            identificacao: anterior.identificacao || '',
+            resultado: String(anterior.resultado || '').toLowerCase()
+        };
+    });
     const modal = document.createElement("div");
     modal.className = "modal-resultados";
+    const linhaAmostra = (amostra, index) => `
+        <tr data-amostra-row>
+            <td><input type="text" class="form-control input-agente" value="${escaparHTML(amostra.tipoAgente)}" placeholder="Ex.: BoHV-1"></td>
+            <td><input type="text" class="form-control input-identificacao" value="${escaparHTML(amostra.identificacao)}" placeholder="Identificação #${index + 1}"></td>
+            <td>
+                <select class="form-select select-resultado">
+                    <option value="">Selecione...</option>
+                    <option value="positivo" ${amostra.resultado === "positivo" ? "selected" : ""}>Positivo</option>
+                    <option value="negativo" ${amostra.resultado === "negativo" ? "selected" : ""}>Negativo</option>
+                </select>
+            </td>
+            <td><button type="button" class="btn btn-outline-danger btn-sm" data-remover-amostra aria-label="Remover amostra"><i class="bi bi-trash"></i></button></td>
+        </tr>`;
 
     modal.innerHTML = `
         <div class="modal-resultados-content">
-            <h3 class="text-success mb-3"><i class="bi bi-clipboard-data me-2"></i>Registrar Resultados - ${tarefa.tipo}${tarefa.subTipo ? ` - ${tarefa.subTipo}` : ''}</h3>
+            <h3 class="text-success mb-3"><i class="bi bi-clipboard-data me-2"></i>Registrar Resultados - ${escaparHTML(tarefa.tipo)}${tarefa.subTipo ? ` - ${escaparHTML(tarefa.subTipo)}` : ''}</h3>
             <div class="alert alert-light border-start border-success border-4">
                 <div class="row">
-                    <div class="col-md-6"><strong><i class="bi bi-upc me-2"></i>ID:</strong> ${tarefa.id}</div>
-                    <div class="col-md-6"><strong><i class="bi bi-123 me-2"></i>Quantidade:</strong> ${tarefa.quantidade}</div>
+                    <div class="col-md-6"><strong><i class="bi bi-upc me-2"></i>ID:</strong> ${escaparHTML(tarefa.id)}</div>
+                    <div class="col-md-6"><strong><i class="bi bi-123 me-2"></i>Amostras:</strong> <span data-quantidade-amostras>${quantidadeInicial}</span></div>
                 </div>
             </div>
-            
+
             <div class="table-responsive">
                 <table class="tabela-resultados table table-hover">
                     <thead class="table-success">
                         <tr>
+                            <th>Tipo de agente</th>
                             <th>Identificação da amostra</th>
                             <th>Resultado</th>
+                            <th></th>
                         </tr>
                     </thead>
-                    <tbody>
-                        ${amostras.map((amostra, index) => `
-                            <tr>
-                                <td>
-                                    <input type="text"
-                                           class="form-control input-identificacao"
-                                           data-index="${index}"
-                                           value="${amostra.identificacao}"
-                                           placeholder="Identificação #${amostra.id}">
-                                </td>
-                                <td>
-                                    <select class="form-select select-resultado" data-index="${index}">
-                                        <option value="">Selecione...</option>
-                                        <option value="positivo" ${amostra.resultado === "positivo" ? "selected" : ""}>Positivo</option>
-                                        <option value="negativo" ${amostra.resultado === "negativo" ? "selected" : ""}>Negativo</option>
-                                    </select>
-                                </td>
-                            </tr>
-                        `).join("")}
-                    </tbody>
+                    <tbody data-amostras>${amostras.map(linhaAmostra).join("")}</tbody>
                 </table>
             </div>
-            
+
+            <div class="d-flex justify-content-between align-items-center gap-2">
+                <button type="button" class="btn btn-outline-primary rounded-pill px-3" data-adicionar-amostra>
+                    <i class="bi bi-plus-lg me-1"></i>Adicionar amostra
+                </button>
+                <span class="text-danger small" data-erro-amostra role="alert" hidden></span>
+            </div>
+
             <div class="mt-4 d-flex justify-content-end gap-3">
                 <button id="cancelar-resultados" class="btn btn-danger rounded-pill px-4">
                     <i class="bi bi-x-circle me-1"></i>Cancelar
@@ -704,25 +707,68 @@ async function registrarResultadoMolecularSimples(tarefa, tarefaRef) {
     modal.querySelector("#fechar-modal-resultados").onclick = fecharModal;
     modal.querySelector("#cancelar-resultados").onclick = fecharModal;
 
+    const corpoAmostras = modal.querySelector("[data-amostras]");
+    const erroAmostra = modal.querySelector("[data-erro-amostra]");
+    const atualizarQuantidade = () => {
+        modal.querySelector("[data-quantidade-amostras]").textContent =
+            String(corpoAmostras.querySelectorAll("[data-amostra-row]").length);
+    };
+    modal.querySelector("[data-adicionar-amostra]").addEventListener("click", () => {
+        const index = corpoAmostras.querySelectorAll("[data-amostra-row]").length;
+        if (index >= 999) {
+            erroAmostra.textContent = "O limite é de 999 amostras por tarefa.";
+            erroAmostra.hidden = false;
+            return;
+        }
+        corpoAmostras.insertAdjacentHTML("beforeend", linhaAmostra({
+            id: index + 1,
+            tipoAgente: tarefa.alvo || '',
+            identificacao: '',
+            resultado: ''
+        }, index));
+        atualizarQuantidade();
+        corpoAmostras.lastElementChild.querySelector(".input-identificacao")?.focus();
+    });
+    corpoAmostras.addEventListener("click", event => {
+        const remover = event.target.closest("[data-remover-amostra]");
+        if (!remover) return;
+        if (corpoAmostras.querySelectorAll("[data-amostra-row]").length === 1) {
+            erroAmostra.textContent = "Mantenha pelo menos uma amostra.";
+            erroAmostra.hidden = false;
+            return;
+        }
+        remover.closest("[data-amostra-row]").remove();
+        atualizarQuantidade();
+    });
+    corpoAmostras.addEventListener("input", () => { erroAmostra.hidden = true; });
+    corpoAmostras.addEventListener("change", () => { erroAmostra.hidden = true; });
+
     modal.querySelector("#salvar-resultados").onclick = async () => {
+        const amostrasAtualizadas = [...corpoAmostras.querySelectorAll("[data-amostra-row]")].map((linha, index) => ({
+            id: index + 1,
+            tipoAgente: linha.querySelector(".input-agente").value.trim(),
+            identificacao: linha.querySelector(".input-identificacao").value.trim(),
+            resultado: linha.querySelector(".select-resultado").value
+        }));
+        const incompleta = amostrasAtualizadas.findIndex(amostra =>
+            !amostra.tipoAgente || !amostra.identificacao || !["positivo", "negativo"].includes(amostra.resultado));
+        if (incompleta !== -1) {
+            erroAmostra.textContent = "Preencha tipo de agente, identificação e resultado para cada amostra.";
+            erroAmostra.hidden = false;
+            const linha = corpoAmostras.querySelectorAll("[data-amostra-row]")[incompleta];
+            const campo = !amostrasAtualizadas[incompleta].tipoAgente
+                ? ".input-agente"
+                : !amostrasAtualizadas[incompleta].identificacao
+                    ? ".input-identificacao"
+                    : ".select-resultado";
+            linha.querySelector(campo).focus();
+            return;
+        }
+
         try {
             mostrarLoading();
-            const amostrasAtualizadas = [];
-            const identificacoes = modal.querySelectorAll(".input-identificacao");
-            const resultados = modal.querySelectorAll(".select-resultado");
-
-            for (let i = 0; i < tarefa.quantidade; i++) {
-                amostrasAtualizadas.push({
-                    id: i + 1,
-                    identificacao: identificacoes[i].value.trim(),
-                    resultado: resultados[i].value
-                });
-            }
-            if (amostrasAtualizadas.some(amostra => !amostra.resultado)) {
-                throw new Error("Selecione o resultado de cada amostra antes de salvar.");
-            }
-
             await salvarResultadoAuditado(tarefaRef, {
+                quantidade: amostrasAtualizadas.length,
                 resultados: {
                     amostras: amostrasAtualizadas,
                     dataRegistro: Timestamp.now()

@@ -370,7 +370,15 @@ function ordenarPelaFicha(ficha, linhas) {
 function amostrasDoMural(amostras) {
     return (amostras || []).flatMap((a, i) => {
         const nome = a.identificacao || `Amostra ${a.id || i + 1}`;
-        const campos = Object.entries(a).filter(([k, v]) => !['id', 'identificacao'].includes(k) && v !== '' && v != null);
+        const agente = String(a.tipoAgente || a.agente || '').trim();
+        const resultadoAgente = a.resultado !== '' && a.resultado != null
+            ? classeResultado(a.resultado)
+            : '';
+        if (agente && resultadoAgente) {
+            return [{ nome: `${nome} – ${agente}`, resultado: resultadoAgente }];
+        }
+        const campos = Object.entries(a).filter(([k, v]) =>
+            !['id', 'identificacao', 'tipoAgente', 'agente'].includes(k) && v !== '' && v != null);
         if (campos.length === 1 && campos[0][0] === 'resultado') return [{ nome, resultado: classeResultado(campos[0][1]) }];
         return campos.map(([k, v]) => ({ nome: `${nome} – ${ROTULOS_ALVO[k] || k}`, resultado: classeResultado(v) }));
     }).filter(a => a.resultado);

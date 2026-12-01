@@ -19,6 +19,7 @@ const paraData = v => v?.toDate ? v.toDate() : (v instanceof Date ? v : null);
 function area(tarefa = {}, nomeExameTarefa = '') {
   const t = String(tarefa.tipo || '').toUpperCase();
   const exame = (nomeExameTarefa || `${tarefa.subTipo || ''} ${tarefa.alvo || ''} ${tarefa.exameFichaNome || ''}`).toUpperCase();
+  if (exameRaivaImunofluorescencia(tarefa)) return { cor: '#dc2626', nome: 'Raiva' };
   if (t.startsWith('SN') && /BVDV/.test(exame)) return { cor: '#a78bfa', nome: 'SN BVDV' };
   if (t.startsWith('SN') && /IBR|BOHV/.test(exame)) return { cor: '#58b77a', nome: 'SN IBR/BoHV' };
   if (t.startsWith('SN')) return { cor: '#58b77a', nome: 'SN' };
@@ -65,7 +66,15 @@ function ehPCR(tarefa) {
   return tipo === 'PCR' || (tipo === 'MOLECULAR' && ['PCR', 'RT-PCR'].includes(subTipo));
 }
 
+function exameRaivaImunofluorescencia(tarefa) {
+  const tipo = String(tarefa?.tipo || '').toUpperCase();
+  const exame = `${tarefa?.alvo || ''} ${tarefa?.exameFichaNome || ''}`.toLowerCase();
+  return tipo.startsWith('RAIVA') &&
+    (tarefa?.exameFicha === 'raiva_imunofluorescencia' || exame.includes('imunofluoresc'));
+}
+
 function nomeExame(tarefa) {
+  if (exameRaivaImunofluorescencia(tarefa)) return 'Exame: Imunofluorescência RAIVA';
   const limparNome = valor => String(valor || '').trim().replace(/^Outros\s*:\s*/i, '');
   const ficha = limparNome(tarefa.exameFichaNome);
   const tipo = limparNome(tarefa.tipo);

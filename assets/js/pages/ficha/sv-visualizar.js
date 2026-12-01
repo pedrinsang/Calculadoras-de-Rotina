@@ -60,7 +60,7 @@ document.getElementById('btn-word').addEventListener('click', async (e) => {
     btn.innerHTML = '<i class="bi bi-hourglass-split"></i> Gerando…';
     try {
         await baixarWord(folha.querySelector('.ficha-sv'), ficha);
-        mostrarAviso('Documento Word gerado.');
+        mostrarAviso('Word gerado com o mesmo visual do PDF; as páginas são imagens.');
     } catch (err) {
         console.error(err);
         mostrarAviso('Erro ao gerar Word: ' + (err?.message || err), 'erro');

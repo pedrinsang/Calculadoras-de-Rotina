@@ -192,52 +192,143 @@ export function htmlFicha(f) {
 </article>`;
 }
 
-// Gera o PDF da ficha (mesmo layout da tela/impressão) e baixa o arquivo.
+// PDF e Word usam a mesma captura paginada para manter o visual idêntico.
 const HTML2PDF_URL = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';
+const JSPDF_URL = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
+const MARGENS_MM = { superior: 10, direita: 10, inferior: 16, esquerda: 10 };
+const PAGINA_MM = { largura: 210, altura: 297 };
+const AREA_UTIL_MM = {
+    largura: PAGINA_MM.largura - MARGENS_MM.esquerda - MARGENS_MM.direita,
+    altura: PAGINA_MM.altura - MARGENS_MM.superior - MARGENS_MM.inferior
+};
+
+let html2pdfPromise = null;
 
 function carregarHtml2Pdf() {
     if (window.html2pdf) return Promise.resolve(window.html2pdf);
-    return new Promise((resolve, reject) => {
-        const s = document.createElement('script');
-        s.src = HTML2PDF_URL;
-        s.onload = () => resolve(window.html2pdf);
-        s.onerror = () => reject(new Error('Não foi possível carregar o gerador de PDF (verifique a internet).'));
-        document.head.appendChild(s);
-    });
+    if (!html2pdfPromise) {
+        html2pdfPromise = new Promise((resolve, reject) => {
+            const s = document.createElement('script');
+            s.src = HTML2PDF_URL;
+            s.onload = () => window.html2pdf
+                ? resolve(window.html2pdf)
+                : reject(new Error('O gerador de PDF não foi carregado corretamente.'));
+            s.onerror = () => reject(new Error('Não foi possível carregar o gerador de PDF (verifique a internet).'));
+            document.head.appendChild(s);
+        }).catch(erro => {
+            html2pdfPromise = null;
+            throw erro;
+        });
+    }
+    return html2pdfPromise;
 }
 
-export async function baixarPDF(elemento, ficha) {
+let jsPdfPromise = null;
+
+function carregarJsPdf() {
+    if (window.jspdf?.jsPDF) return Promise.resolve(window.jspdf.jsPDF);
+    if (!jsPdfPromise) {
+        jsPdfPromise = new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = JSPDF_URL;
+            script.onload = () => window.jspdf?.jsPDF
+                ? resolve(window.jspdf.jsPDF)
+                : reject(new Error('A biblioteca para gerar PDF não foi carregada corretamente.'));
+            script.onerror = () => reject(new Error('Não foi possível carregar a biblioteca para gerar PDF.'));
+            document.head.appendChild(script);
+        }).catch(erro => {
+            jsPdfPromise = null;
+            throw erro;
+        });
+    }
+    return jsPdfPromise;
+}
+
+async function renderizarPaginas(elemento, ficha) {
     const html2pdf = await carregarHtml2Pdf();
-    const nome = `Ficha_${String(ficha.protocolo).replace(/[\\/:*?"<>|\s]+/g, '_')}.pdf`;
     document.body.classList.add('gerando-pdf');
     try {
-        await html2pdf().set({
-            margin: [10, 10, 16, 10],
-            filename: nome,
-            image: { type: 'jpeg', quality: 0.96 },
-            // windowWidth sem a barra de rolagem: senão a captura sai deslocada e corta a borda direita
-            html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', scrollX: 0, scrollY: 0, windowWidth: document.documentElement.clientWidth },
+        const worker = html2pdf().set({
+            margin: [MARGENS_MM.superior, MARGENS_MM.direita, MARGENS_MM.inferior, MARGENS_MM.esquerda],
+            html2canvas: {
+                scale: 2,
+                useCORS: true,
+                backgroundColor: '#ffffff',
+                scrollX: 0,
+                scrollY: 0,
+                windowWidth: document.documentElement.clientWidth
+            },
             jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
             pagebreak: { mode: ['css', 'legacy'], avoid: ['tr', '.evitar-quebra'] }
-        }).from(elemento).toPdf().get('pdf').then(pdf => {
-            // Rodapé em todas as páginas
-            const total = pdf.internal.getNumberOfPages();
-            const largura = pdf.internal.pageSize.getWidth();
-            const altura = pdf.internal.pageSize.getHeight();
-            for (let i = 1; i <= total; i++) {
-                pdf.setPage(i);
-                pdf.setDrawColor(150);
-                pdf.line(10, altura - 11, largura - 10, altura - 11);
-                pdf.setFont('helvetica', 'normal');
-                pdf.setFontSize(8.5);
-                pdf.setTextColor(60);
-                pdf.text(RESPONSAVEL_TECNICO, largura / 2, altura - 7, { align: 'center' });
-                pdf.text(`${ficha.protocolo} · ${i}/${total}`, largura - 10, altura - 3.5, { align: 'right' });
-            }
-        }).save();
+        }).from(elemento);
+        await worker.toCanvas();
+        const captura = await worker.get('canvas');
+        if (!captura?.width || !captura?.height) {
+            throw new Error('A ficha não gerou páginas para exportação.');
+        }
+        const escala = captura.width / AREA_UTIL_MM.largura;
+        const alturaAreaUtilPx = Math.floor(captura.width * AREA_UTIL_MM.altura / AREA_UTIL_MM.largura);
+        const larguraPaginaPx = Math.round(PAGINA_MM.largura * escala);
+        const alturaPaginaPx = Math.round(PAGINA_MM.altura * escala);
+        const paginas = [];
+
+        for (let topo = 0, numero = 1; topo < captura.height; topo += alturaAreaUtilPx, numero++) {
+            const pagina = document.createElement('canvas');
+            pagina.width = larguraPaginaPx;
+            pagina.height = alturaPaginaPx;
+            const contexto = pagina.getContext('2d');
+            if (!contexto) throw new Error('Não foi possível preparar a página para exportação.');
+            contexto.fillStyle = '#ffffff';
+            contexto.fillRect(0, 0, pagina.width, pagina.height);
+            const alturaCaptura = Math.min(alturaAreaUtilPx, captura.height - topo);
+            contexto.drawImage(
+                captura,
+                0, topo, captura.width, alturaCaptura,
+                MARGENS_MM.esquerda * escala, MARGENS_MM.superior * escala,
+                captura.width, alturaCaptura
+            );
+
+            contexto.strokeStyle = '#969696';
+            contexto.lineWidth = Math.max(1, escala / 3);
+            contexto.beginPath();
+            contexto.moveTo(MARGENS_MM.esquerda * escala, (PAGINA_MM.altura - 11) * escala);
+            contexto.lineTo((PAGINA_MM.largura - MARGENS_MM.direita) * escala, (PAGINA_MM.altura - 11) * escala);
+            contexto.stroke();
+            contexto.fillStyle = '#3c3c3c';
+            contexto.font = `${8.5 * 25.4 / 72 * escala}px Arial, sans-serif`;
+            contexto.textBaseline = 'alphabetic';
+            contexto.textAlign = 'center';
+            contexto.fillText(RESPONSAVEL_TECNICO, PAGINA_MM.largura / 2 * escala, (PAGINA_MM.altura - 7) * escala);
+            contexto.textAlign = 'right';
+            contexto.fillText(
+                `${ficha.protocolo} · ${numero}`,
+                (PAGINA_MM.largura - MARGENS_MM.direita) * escala,
+                (PAGINA_MM.altura - 3.5) * escala
+            );
+            paginas.push(pagina);
+        }
+        return paginas;
     } finally {
         document.body.classList.remove('gerando-pdf');
     }
+}
+
+function nomeArquivoFicha(ficha, extensao) {
+    const protocolo = String(ficha.protocolo || 'SV').replace(/[\\/:*?"<>|\s]+/g, '_');
+    return `Ficha_${protocolo}.${extensao}`;
+}
+
+export async function baixarPDF(elemento, ficha) {
+    const [jsPDF, paginas] = await Promise.all([
+        carregarJsPdf(),
+        renderizarPaginas(elemento, ficha)
+    ]);
+    const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
+    paginas.forEach((pagina, indice) => {
+        if (indice) pdf.addPage();
+        pdf.addImage(pagina.toDataURL('image/png'), 'PNG', 0, 0, PAGINA_MM.largura, PAGINA_MM.altura);
+    });
+    pdf.save(nomeArquivoFicha(ficha, 'pdf'));
 }
 
 let docxPromise = null;
@@ -422,54 +513,50 @@ async function baixarWordLegado(ficha) {
 
 export async function baixarWord(elemento, ficha) {
     if (!elemento) throw new Error('Não foi possível localizar a ficha para gerar o Word.');
-
-    const clone = elemento.cloneNode(true);
-    clone.querySelectorAll('img').forEach(img => {
-        const origem = img.getAttribute('src');
-        if (origem) img.src = new URL(origem, location.href).href;
-    });
-    clone.querySelectorAll('.rodape-ficha').forEach(rodape => rodape.remove());
-
-    const urlsCss = [
-        '../../assets/css/pages/sv-ficha-impressa.css',
-        '../../assets/css/pages/sv-fichas.css'
-    ];
-    const estilos = await Promise.all(urlsCss.map(async url => {
-        try {
-            const resposta = await fetch(new URL(url, location.href));
-            return resposta.ok ? await resposta.text() : '';
-        } catch (_) {
-            return '';
-        }
+    const { Document, Paragraph, ImageRun, Packer, AlignmentType } = await carregarDocx();
+    const paginas = await renderizarPaginas(elemento, ficha);
+    const larguraPaginaPx = 11906 / 1440 * 96 * 0.995;
+    const alturaPaginaPx = 16838 / 1440 * 96 * 0.995;
+    const filhos = await Promise.all(paginas.map(async (pagina, indice) => {
+        const imagem = await new Promise((resolve, reject) => {
+            pagina.toBlob(async blob => {
+                if (!blob) {
+                    reject(new Error('Não foi possível preparar uma página para o Word.'));
+                    return;
+                }
+                try {
+                    resolve(new Uint8Array(await blob.arrayBuffer()));
+                } catch (erro) {
+                    reject(erro);
+                }
+            }, 'image/png');
+        });
+        return new Paragraph({
+            children: [new ImageRun({
+                data: imagem,
+                transformation: { width: larguraPaginaPx, height: alturaPaginaPx }
+            })],
+            pageBreakBefore: indice > 0,
+            alignment: AlignmentType.CENTER,
+            spacing: { before: 0, after: 0 }
+        });
     }));
-
-    const protocolo = String(ficha.protocolo || 'SV').replace(/[\\/:*?"<>|\s]+/g, '_');
-    const titulo = String(ficha.protocolo || 'SV')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
-    const documento = `<!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-  <meta charset="utf-8">
-  <title>Ficha ${titulo}</title>
-  <style>
-    ${estilos.join('\n')}
-    @page { size: A4 portrait; margin: 10mm 10mm 16mm; }
-    body { background: #fff; margin: 0; font-family: Arial, Helvetica, sans-serif; }
-    .folha { width: 190mm; max-width: none; margin: 0 auto; padding: 0; box-shadow: none; }
-    .ficha-sv { width: 190mm; min-width: 0; --mm: 1mm; --pt: 1pt; }
-  </style>
-</head>
-<body><div class="folha">${clone.outerHTML}</div></body>
-</html>`;
-    const blob = new Blob(['\ufeff', documento], { type: 'application/msword;charset=utf-8' });
+    const documento = new Document({
+        sections: [{
+            properties: {
+                page: {
+                    size: { width: 11906, height: 16838 },
+                    margin: { top: 0, right: 0, bottom: 0, left: 0 }
+                }
+            },
+            children: filhos
+        }]
+    });
+    const blob = await Packer.toBlob(documento);
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `Ficha_${protocolo}.doc`;
-    document.body.appendChild(link);
+    link.download = nomeArquivoFicha(ficha, 'docx');
     link.click();
-    link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
