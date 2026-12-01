@@ -239,3 +239,183 @@ export async function baixarPDF(elemento, ficha) {
         document.body.classList.remove('gerando-pdf');
     }
 }
+
+let docxPromise = null;
+
+function carregarDocx() {
+    if (window.docx) return Promise.resolve(window.docx);
+    if (!docxPromise) {
+        docxPromise = new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = 'https://unpkg.com/docx@7.8.2/build/index.js';
+            script.onload = () => window.docx
+                ? resolve(window.docx)
+                : reject(new Error('A biblioteca para gerar Word não foi carregada corretamente.'));
+            script.onerror = () => reject(new Error('Não foi possível carregar a biblioteca para gerar Word.'));
+            document.head.appendChild(script);
+        }).catch(err => {
+            docxPromise = null;
+            throw err;
+        });
+    }
+    return docxPromise;
+}
+
+export async function baixarWord(ficha) {
+    const {
+        Document, Paragraph, TextRun, Packer, AlignmentType,
+        Table, TableRow, TableCell, WidthType
+    } = await carregarDocx();
+    const children = [];
+    const texto = (value, options = {}) => new TextRun({ text: String(value ?? ''), font: 'Arial', ...options });
+    const paragrafo = (runs, options = {}) => new Paragraph({
+        children: Array.isArray(runs) ? runs : [texto(runs)],
+        spacing: { after: 90 },
+        ...options
+    });
+    const celula = (conteudo, largura) => new TableCell({
+        width: largura ? { size: largura, type: WidthType.DXA } : undefined,
+        children: [Array.isArray(conteudo)
+            ? paragrafo(conteudo)
+            : paragrafo(conteudo instanceof TextRun ? conteudo : texto(conteudo))],
+        margins: { top: 100, bottom: 100, left: 120, right: 120 }
+    });
+    const linhaTabela = celulas => new TableRow({ children: celulas });
+    const tabela = linhas => new Table({
+        width: { size: 9360, type: WidthType.DXA },
+        rows: linhas,
+        borders: {
+            top: { style: 'single', size: 6, color: '000000' },
+            bottom: { style: 'single', size: 6, color: '000000' },
+            left: { style: 'single', size: 6, color: '000000' },
+            right: { style: 'single', size: 6, color: '000000' },
+            insideHorizontal: { style: 'single', size: 4, color: '000000' },
+            insideVertical: { style: 'single', size: 4, color: '000000' }
+        }
+    });
+    const campo = (rotulo, valor) => [texto(`${rotulo}: `, { bold: true }), texto(valor || '')];
+    const adicionarTabela = linhas => {
+        children.push(tabela(linhas));
+        children.push(paragrafo('', { spacing: { after: 100 } }));
+    };
+    const tituloSecao = valor => paragrafo(texto(valor, { bold: true, size: 22 }), {
+        spacing: { before: 160, after: 100 }
+    });
+    const id = ficha.identificacao || {};
+    const p = ficha.proprietario || {};
+    const v = ficha.veterinario || {};
+    const a = ficha.amostras || {};
+    const c = ficha.cobranca || {};
+    const laudo = ficha.laudo || {};
+
+    children.push(paragrafo(texto('SETOR DE VIROLOGIA', { bold: true, size: 22 }), { alignment: AlignmentType.CENTER }));
+    children.push(paragrafo(texto('REQUISIÇÃO DE EXAMES / LAUDO', { bold: true, size: 30 }), { alignment: AlignmentType.CENTER }));
+    adicionarTabela([linhaTabela([
+        celula(campo('Protocolo', ficha.protocolo), 3120),
+        celula(campo('Data de entrada', dataBR(id.dataEntrada)), 3120),
+        celula(campo('Recebido por', id.recebidoPor), 3120)
+    ])]);
+    adicionarTabela([
+        linhaTabela([celula(campo('Proprietário', p.nome), 9360)]),
+        linhaTabela([celula(campo('Endereço', p.endereco), 4680), celula(campo('Cidade', p.cidade), 4680)]),
+        linhaTabela([celula(campo('CPF', p.cpf), 4680), celula(campo('E-mail/celular', p.contato), 4680)])
+    ]);
+    adicionarTabela([
+        linhaTabela([celula(campo('Veterinário (a)', v.nome), 4680), celula(campo('CRMV', v.crmv), 4680)]),
+        linhaTabela([celula(campo('E-mail', v.email), 4680), celula(campo('Celular', v.celular), 4680)])
+    ]);
+    children.push(tituloSecao('Identificação das amostras'));
+    adicionarTabela([
+        linhaTabela([celula(campo('Espécie', a.especie), 3120), celula(campo('Amostra / tipo', a.tipo), 3120), celula(campo('Data da coleta', dataBR(a.dataColeta)), 3120)]),
+        linhaTabela([celula(campo('Raça', a.raca), 3120), celula(campo('Idade', a.idade), 3120), celula(campo('Identificação', separarIdentificacoes(a.identificacao).join(', ')), 3120)]),
+        linhaTabela([celula(campo('Histórico', a.historico), 9360)]),
+        linhaTabela([celula(campo('Observações', a.observacoes), 9360)])
+    ]);
+
+    children.push(tituloSecao('Exames solicitados'));
+    adicionarTabela(GRUPOS_EXAMES.filter(grupo => !grupo.secao).map(grupo => {
+        const itens = grupo.itens.map(exame => {
+            const marcado = ficha.exames?.[exame.id] === true;
+            const extra = exame.outro ? (ficha.examesOutros?.[exame.id] || '') : '';
+            return `(${marcado ? ' X ' : '   '}) ${exame.nome}${exame.outro ? `: ${extra}` : ''}`;
+        }).join('  •  ');
+        return linhaTabela([celula(grupo.titulo, 4680), celula(itens, 4680)]);
+    }));
+
+    const gruposAborto = GRUPOS_EXAMES.filter(grupo => grupo.secao && grupo.id !== 'aborto_recepcao');
+    if (gruposAborto.some(grupo => grupo.itens.some(exame => ficha.exames?.[exame.id] === true))) {
+        children.push(tituloSecao('Investigação de etiologia de abortos'));
+        adicionarTabela(gruposAborto.map(grupo => linhaTabela([
+            celula(grupo.titulo, 4680),
+            celula(grupo.itens.map(exame => `(${ficha.exames?.[exame.id] ? ' X ' : '   '}) ${exame.nome}`).join('  •  '), 4680)
+        ])).concat([linhaTabela([celula(campo('Teste / resultado', laudo.abortoTesteResultado), 9360)])]));
+    }
+
+    children.push(tituloSecao('Cobrança e pagamento'));
+    adicionarTabela([
+        linhaTabela([celula(campo('Cobrança realizada', c.realizada === undefined ? '—' : (c.realizada ? 'Sim' : 'Não')), 4680), celula(campo('Pagamento realizado', c.pagamentoRealizado === undefined ? '—' : (c.pagamentoRealizado ? 'Sim' : 'Não')), 4680)]),
+        linhaTabela([celula(campo('Valor cobrado', moedaBR(c.valor)), 4680), celula(campo('Forma de pagamento', c.formaPagamento), 4680)]),
+        linhaTabela([celula(campo('Observações sobre a cobrança', c.observacoes), 9360)])
+    ]);
+
+    const virus = virusVN(ficha);
+    if (virus.length) {
+        children.push(tituloSecao('Resultados vírus-neutralização'));
+        virus.forEach(v => {
+            const linhas = ficha.vn?.[v.id] || [];
+            children.push(paragrafo(texto(`Vírus: ${v.nome}`, { bold: true })));
+            const linhasVN = [linhaTabela([
+                celula(texto('Amostra (identificação)', { bold: true }), 3120),
+                celula(texto('Título', { bold: true }), 3120),
+                celula(texto('Resultado', { bold: true }), 3120)
+            ])];
+            linhas.filter(l => l.amostra || l.titulo).forEach(l => linhasVN.push(linhaTabela([
+                celula(l.amostra || '—', 3120),
+                celula(l.titulo || '', 3120),
+                celula(classificarVN(l.titulo), 3120)
+            ])));
+            adicionarTabela(linhasVN);
+        });
+    }
+
+    children.push(tituloSecao('Laudo'));
+    const resultados = laudo.resultados || {};
+    const linhasLaudo = examesDoLaudo(ficha).map(exame => {
+        const resultado = resultados[exame.id] || {};
+        const porAmostra = exame.grupo.id === 'sorologia' ? amostrasDaVN(ficha.vn?.[exame.id]) : [];
+        const grupos = gruposPorResultado(porAmostra.length ? porAmostra : (resultado.amostras || []));
+        const observacao = grupos.length
+            ? grupos.map(grupo => `${grupo.resultado}: ${grupo.amostras.join(', ')}`).join(' | ')
+            : [resultado.resultado, resultado.detalhe].filter(Boolean).join(' — ');
+        return linhaTabela([
+            celula(nomeExame(ficha, exame), 4680),
+            celula(resultado.resultado || '', 2340),
+            celula(observacao, 2340)
+        ]);
+    });
+    adicionarTabela([
+        linhaTabela([celula(texto('Exame', { bold: true }), 4680), celula(texto('Resultado', { bold: true }), 2340), celula(texto('Observação', { bold: true }), 2340)]),
+        ...(linhasLaudo.length ? linhasLaudo : [linhaTabela([celula('Nenhum exame marcado.', 9360)])]),
+        linhaTabela([celula(campo('Laudo final', laudo.conclusao), 9360)]),
+        linhaTabela([celula(campo('Status', ficha.status), 3120), celula(campo('Emitido em', dataBR(laudo.dataEmissao)), 3120), celula(campo('Análise', laudo.analisadoPor), 3120)])
+    ]);
+    children.push(paragrafo(texto(RESPONSAVEL_TECNICO, { bold: true }), {
+        alignment: AlignmentType.RIGHT,
+        spacing: { before: 500 }
+    }));
+
+    const doc = new Document({
+        sections: [{
+            properties: { page: { margin: { top: 900, right: 1000, bottom: 900, left: 1000 } } },
+            children
+        }]
+    });
+    const blob = await Packer.toBlob(doc);
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    const protocolo = String(ficha.protocolo || 'SV').replace(/[\\/:*?"<>|\s]+/g, '_');
+    link.href = url;
+    link.download = `Ficha_${protocolo}.docx`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

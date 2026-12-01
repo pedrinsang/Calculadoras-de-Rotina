@@ -1,6 +1,6 @@
 // Etapa 3 — consulta, PDF e impressão da ficha completa.
 import { exigirLogin, mostrarAviso } from "./sv-comum.js";
-import { htmlFicha, baixarPDF } from "./sv-impressao.js";
+import { htmlFicha, baixarPDF, baixarWord } from "./sv-impressao.js";
 import { obterFicha } from "../../utils/svFichasDB.js";
 import { observarTarefasDaFicha, fichaComResultadosDoMural } from "./sv-mural.js";
 
@@ -46,6 +46,24 @@ document.getElementById('btn-pdf').addEventListener('click', async (e) => {
     } catch (err) {
         console.error(err);
         mostrarAviso('Erro ao gerar PDF: ' + (err?.message || err), 'erro');
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = original;
+    }
+});
+
+document.getElementById('btn-word').addEventListener('click', async (e) => {
+    if (!ficha) return;
+    const btn = e.currentTarget;
+    const original = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<i class="bi bi-hourglass-split"></i> Gerando…';
+    try {
+        await baixarWord(ficha);
+        mostrarAviso('Documento Word gerado.');
+    } catch (err) {
+        console.error(err);
+        mostrarAviso('Erro ao gerar Word: ' + (err?.message || err), 'erro');
     } finally {
         btn.disabled = false;
         btn.innerHTML = original;
