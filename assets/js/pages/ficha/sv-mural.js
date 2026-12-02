@@ -5,7 +5,7 @@
 // - Os resultados lançados no Mural (tarefas e histórico) são lidos em tempo real e convertidos
 //   para o formato da ficha: títulos de VN por amostra e resultado por exame.
 import {
-    collection, query, where, getDocs, getDoc, doc, onSnapshot, Timestamp, writeBatch
+    collection, query, where, getDocs, getDoc, doc, onSnapshot, Timestamp, writeBatch, runTransaction
 } from "https://www.gstatic.com/firebasejs/11.4.0/firebase-firestore.js";
 import { db } from "../../firebase.js";
 import {
@@ -16,7 +16,7 @@ import {
 } from "../../utils/auditoria.js";
 import { calcularDataPrazo, parseDateInputLocal } from "../../utils/prazosMural.js";
 import { idDoc } from "../../utils/svFichasDB.js";
-import { examesDoLaudo, nomeExame, separarIdentificacoes, amostrasDaVN, classeResultado, resultadoGeral } from "./sv-comum.js";
+import { examesDoLaudo, nomeExame, separarIdentificacoes, amostrasDaVN, resultadoGeral } from "./sv-comum.js";
 import { normalizarAlvoPCR, separarAlvosPCR } from "../../utils/alvosPCR.js";
 
 // ------------------------------------------------------------------
@@ -166,8 +166,8 @@ function semResultados(t) {
     return !t.resultados && (t.status || 'pendente') === 'pendente';
 }
 
-// Cria as tarefas que faltam, atualiza as que ainda não começaram e remove as de exames desmarcados
-// (só se ainda estiverem pendentes e sem resultados). Retorna { criadas, atualizadas, removidas }.
+// Cria tarefas ausentes, sincroniza os dados da ficha e remove apenas tarefas pendentes desmarcadas.
+// Retorna { criadas, atualizadas, removidas }.
 export async function sincronizarTarefasDaFicha(ficha, usuario = {}) {
     const protocolo = ficha.protocolo;
     const consultas = await Promise.all([
@@ -180,7 +180,6 @@ export async function sincronizarTarefasDaFicha(ficha, usuario = {}) {
     consultas.flat().forEach(t => documentos.set(`${t.colecao}/${t.docId}`, t));
     const vinculadas = [...documentos.values()];
     const ativas = vinculadas.filter(t => t.colecao === 'tarefas');
-    const concluidas = vinculadas.filter(t => t.colecao === 'historico');
     const desejadas = examesDoLaudo(ficha)
         .map(item => ({ item, alvo: tarefaParaExame(ficha, item) }))
         .filter(x => x.alvo);
@@ -219,6 +218,7 @@ export async function sincronizarTarefasDaFicha(ficha, usuario = {}) {
         const examesCombinados = combinarAlvos(tarefaCombinada);
         const primeiroExame = examesCombinados[0];
         const dadosAtualizados = {
+            ...base,
             fichaSV: protocolo,
             exameFicha: primeiroExame.item.id,
             exameFichaNome: nomeExame(ficha, primeiroExame.item),
@@ -281,13 +281,13 @@ export async function sincronizarTarefasDaFicha(ficha, usuario = {}) {
         resultado.criadas++;
     }
 
-    for (const t of ativas) {
+    for (const t of vinculadas) {
         if (tarefaCombinada && t.docId === tarefaCombinada.docId) continue;
-        if (!semResultados(t)) continue;
         const exame = exameDaTarefa(ficha, t);
         if (!exame) continue;
-        const ref = doc(db, 'tarefas', t.docId);
         if (!idsDesejados.has(exame)) {
+            if (t.colecao !== 'tarefas' || !semResultados(t)) continue;
+            const ref = doc(db, 'tarefas', t.docId);
             await gravarComAuditoria({
                 operacao: 'excluir',
                 referencia: ref,
@@ -306,14 +306,14 @@ export async function sincronizarTarefasDaFicha(ficha, usuario = {}) {
             ...base,
             fichaSV: protocolo,
             exameFicha: exame,
-            subTipo: alvoAtual.subTipo ?? t.subTipo ?? null,
-            alvo: alvoAtual.alvo ?? t.alvo ?? null,
+            subTipo: alvoAtual.subTipo,
+            alvo: alvoAtual.alvo,
             exameFichaNome: item ? nomeExame(ficha, item.item) : (t.exameFichaNome || null),
             atualizadoEm: Timestamp.now()
         };
         await gravarComAuditoria({
             operacao: 'atualizar',
-            referencia: ref,
+            referencia: doc(db, t.colecao, t.docId),
             antes: t,
             dados: dadosAtualizados,
             modulo: 'Exames',
@@ -348,6 +348,131 @@ function separarLista(texto) {
     return String(texto || '').split(/[;\n]/).map(s => s.trim()).filter(Boolean);
 }
 
+function rotuloMural(valor) {
+    const texto = String(valor || '').trim().toLowerCase();
+    if (!texto) return '';
+    if (/n[ãa]o\s*reagente|negativ/.test(texto)) return 'Negativo';
+    if (/positiv|reagente/.test(texto)) return 'Positivo';
+    if (/inconclusiv/.test(texto)) return 'Inconclusivo';
+    if (/n[ãa]o\s*realizad/.test(texto)) return 'Não realizado';
+    return texto.charAt(0).toUpperCase() + texto.slice(1);
+}
+
+function valorMural(valor) {
+    const texto = String(valor || '').trim().toLowerCase();
+    if (texto === 'positivo') return 'positivo';
+    if (texto === 'negativo') return 'negativo';
+    if (texto === 'inconclusivo') return 'inconclusivo';
+    if (texto === 'não realizado' || texto === 'nao realizado') return 'nao_realizado';
+    return texto;
+}
+
+export function amostrasEditaveisDoMural(tarefa) {
+    return (tarefa.resultados?.amostras || []).flatMap((amostra, indice) => {
+        const identificacao = amostra.identificacao || `Amostra ${amostra.id || indice + 1}`;
+        const base = {
+            id: Number(amostra.id) || indice + 1,
+            identificacao
+        };
+        const campos = Object.keys(ROTULOS_ALVO).filter(campo =>
+            Object.prototype.hasOwnProperty.call(amostra, campo)
+        );
+        if (campos.length) {
+            return campos.map(campo => ({
+                ...base,
+                campo,
+                tipoAgente: ROTULOS_ALVO[campo],
+                resultado: rotuloMural(amostra[campo]),
+                detalhe: String(amostra[`${campo}Detalhe`] || '')
+            }));
+        }
+        const agente = String(amostra.tipoAgente || amostra.agente || '').trim();
+        if (Object.prototype.hasOwnProperty.call(amostra, 'resultado')) {
+            return [{
+                ...base,
+                tipoAgente: agente,
+                resultado: rotuloMural(amostra.resultado),
+                detalhe: String(amostra.detalhe || '')
+            }];
+        }
+        const camposAdicionais = Object.entries(amostra).filter(([campo, valor]) =>
+            !['id', 'identificacao', 'tipoAgente', 'agente', 'resultado', 'detalhe', 'dataRegistro'].includes(campo) &&
+            !campo.endsWith('Detalhe') &&
+            valor !== '' && valor != null
+        );
+        if (camposAdicionais.length) {
+            return camposAdicionais.map(([campo, valor]) => ({
+                ...base,
+                campo,
+                tipoAgente: ROTULOS_ALVO[campo] || campo,
+                resultado: rotuloMural(valor),
+                detalhe: String(amostra[`${campo}Detalhe`] || '')
+            }));
+        }
+        return [{
+            ...base,
+            tipoAgente: agente,
+            resultado: rotuloMural(amostra.resultado),
+            detalhe: String(amostra.detalhe || '')
+        }];
+    });
+}
+
+function agruparResultadosSN(linhas) {
+    const porTitulo = new Map(CAMPOS_SN.map(([campo, titulo]) => [titulo, campo]));
+    const resultado = Object.fromEntries(CAMPOS_SN.map(([campo]) => [campo, '']));
+    (linhas || []).forEach(linha => {
+        const campo = porTitulo.get(linha.titulo);
+        if (!campo || !linha.amostra) return;
+        resultado[campo] = [resultado[campo], linha.amostra].filter(Boolean).join('; ');
+    });
+    return resultado;
+}
+
+export function resultadoFichaParaMural(tarefa, ficha) {
+    const exame = exameDaTarefa(ficha, tarefa);
+    if (!exame) return null;
+    const resultadoFicha = ficha.laudo?.resultados?.[exame] || {};
+    const dataRegistro = Timestamp.now();
+    if (String(tarefa.tipo || '').toUpperCase().startsWith('SN')) {
+        return {
+            ...(tarefa.resultados || {}),
+            ...agruparResultadosSN(ficha.vn?.[exame]),
+            resultadoFicha: resultadoFicha.resultado || '',
+            detalheFicha: resultadoFicha.detalhe || '',
+            dataRegistro
+        };
+    }
+
+    const existentes = tarefa.resultados?.amostras || resultadoFicha.dadosMural?.amostras || [];
+    const amostrasPorId = new Map();
+    (resultadoFicha.amostrasEditaveis || resultadoFicha.amostras || []).forEach((linha, indice) => {
+        const id = Number(linha.id) || indice + 1;
+        const atual = amostrasPorId.get(id) || { ...(existentes.find(a => Number(a.id) === id) || {}), id };
+        atual.identificacao = String(linha.identificacao || linha.nome || '').trim();
+        const campo = linha.campo || Object.entries(ROTULOS_ALVO)
+            .find(([, rotulo]) => rotulo.toLowerCase() === String(linha.tipoAgente || '').toLowerCase())?.[0];
+        if (campo) {
+            atual[campo] = valorMural(linha.resultado);
+            atual[`${campo}Detalhe`] = String(linha.detalhe || '');
+        } else {
+            if (linha.tipoAgente) atual.tipoAgente = String(linha.tipoAgente).trim();
+            atual.resultado = valorMural(linha.resultado);
+            atual.detalhe = String(linha.detalhe || '');
+        }
+        amostrasPorId.set(id, atual);
+    });
+
+    return {
+        ...(resultadoFicha.dadosMural || {}),
+        ...(tarefa.resultados || {}),
+        resultadoFicha: resultadoFicha.resultado || '',
+        detalheFicha: resultadoFicha.detalhe || '',
+        amostras: [...amostrasPorId.values()].sort((a, b) => a.id - b.id),
+        dataRegistro
+    };
+}
+
 function linhasVNdoSN(resultados) {
     const linhas = [];
     CAMPOS_SN.forEach(([campo, titulo]) => {
@@ -366,38 +491,38 @@ function ordenarPelaFicha(ficha, linhas) {
         .map(x => x.l);
 }
 
-// Amostras/pools do Mural -> [{ nome, resultado }], uma entrada por amostra (e por alvo, nos painéis)
-function amostrasDoMural(amostras) {
-    return (amostras || []).flatMap((a, i) => {
-        const nome = a.identificacao || `Amostra ${a.id || i + 1}`;
-        const agente = String(a.tipoAgente || a.agente || '').trim();
-        const resultadoAgente = a.resultado !== '' && a.resultado != null
-            ? classeResultado(a.resultado)
-            : '';
-        if (agente && resultadoAgente) {
-            return [{ nome: `${nome} – ${agente}`, resultado: resultadoAgente }];
-        }
-        const campos = Object.entries(a).filter(([k, v]) =>
-            !['id', 'identificacao', 'tipoAgente', 'agente'].includes(k) && v !== '' && v != null);
-        if (campos.length === 1 && campos[0][0] === 'resultado') return [{ nome, resultado: classeResultado(campos[0][1]) }];
-        return campos.map(([k, v]) => ({ nome: `${nome} – ${ROTULOS_ALVO[k] || k}`, resultado: classeResultado(v) }));
-    }).filter(a => a.resultado);
+function chaveAmostra(amostra) {
+    return amostra.id != null && amostra.campo
+        ? `${amostra.id}\u0000${amostra.campo}`
+        : amostra.nome;
 }
 
-function amostrasUnicas(amostras) {
-    const vistas = new Set();
-    return amostras.filter(a => {
-        const chave = `${a.nome}\u0000${a.resultado}`;
-        if (vistas.has(chave)) return false;
-        vistas.add(chave);
-        return true;
+function atualizarResultado(resultadoAtual, amostras, detalhe, editaveis = []) {
+    const porAmostra = new Map((resultadoAtual?.amostras || []).map(amostra => [
+        chaveAmostra(amostra),
+        amostra
+    ]));
+    amostras.forEach(amostra => {
+        const chave = chaveAmostra(amostra);
+        if (amostra.resultado) porAmostra.set(chave, amostra);
+        else porAmostra.delete(chave);
     });
-}
-
-function atualizarResultado(resultadoAtual, amostras, detalhe) {
-    const mescladas = amostrasUnicas([...(resultadoAtual?.amostras || []), ...amostras]);
-    const detalhes = [...new Set([resultadoAtual?.detalhe, detalhe].filter(Boolean))].join('; ');
-    return { resultado: resultadoGeral(mescladas), detalhe: detalhes, amostras: mescladas };
+    const mescladas = [...porAmostra.values()];
+    const detalhes = detalhe || resultadoAtual?.detalhe || '';
+    const porLinha = new Map((resultadoAtual?.amostrasEditaveis || []).map(linha => [
+        `${linha.id}\u0000${linha.campo || ''}\u0000${linha.tipoAgente || ''}`,
+        linha
+    ]));
+    editaveis.forEach(linha => porLinha.set(
+        `${linha.id}\u0000${linha.campo || ''}\u0000${linha.tipoAgente || ''}`,
+        linha
+    ));
+    return {
+        resultado: resultadoGeral(mescladas),
+        detalhe: detalhes,
+        amostras: mescladas,
+        amostrasEditaveis: [...porLinha.values()]
+    };
 }
 
 // Converte as tarefas do Mural em { vn, resultados, tarefasPorExame, semVinculo }
@@ -416,37 +541,80 @@ export function resultadosDoMural(ficha, tarefas) {
             const linhas = linhasVNdoSN(t.resultados);
             vn[exame] = ordenarPelaFicha(ficha, [...(vn[exame] || []), ...linhas]);
             const amostras = amostrasDaVN(vn[exame]);
-            resultados[exame] = { resultado: resultadoGeral(amostras), detalhe: '', amostras };
+            resultados[exame] = {
+                resultado: resultadoGeral(amostras),
+                detalhe: t.resultados.detalheFicha || '',
+                amostras,
+                dadosMural: t.resultados
+            };
         } else if (Array.isArray(t.resultados.amostras)) {
-            const camposAlvo = Object.entries(ROTULOS_ALVO)
-                .filter(([campo]) => t.resultados.amostras.some(a => a[campo] !== '' && a[campo] != null));
+            const editaveis = amostrasEditaveisDoMural(t);
+            const camposAlvo = [...new Set(editaveis.map(amostra => amostra.campo).filter(Boolean))]
+                .map(campo => [campo, ROTULOS_ALVO[campo] || campo]);
             if (camposAlvo.length) {
                 camposAlvo.forEach(([campo, nomeAlvo]) => {
                     const destino = examesDoLaudo(ficha).find(item =>
                         item.alvoPCR && normalizarAlvoPCR(item.alvoPCR) === normalizarAlvoPCR(nomeAlvo)
                     )?.id || exame;
-                    const amostrasAlvo = amostrasDoMural(t.resultados.amostras.map(a => ({
-                        id: a.id,
+                    const editaveisAlvo = editaveis.filter(amostra => amostra.campo === campo);
+                    const amostrasAlvo = editaveisAlvo.filter(a => a.resultado).map(a => ({
+                        nome: `${a.identificacao} – ${nomeAlvo}`,
+                        resultado: a.resultado,
                         identificacao: a.identificacao,
                         tipoAgente: nomeAlvo,
-                        resultado: a[campo]
-                    })));
-                    const detalhe = t.resultados.amostras
-                        .map(a => {
-                            const observacao = String(a[`${campo}Detalhe`] || '').trim();
-                            return observacao ? `${nomeAlvo} (${a.identificacao || `Amostra ${a.id || ''}`}): ${observacao}` : '';
-                        })
-                        .filter(Boolean)
-                        .join('; ');
-                    resultados[destino] = atualizarResultado(resultados[destino], amostrasAlvo, detalhe);
+                        campo,
+                        id: a.id,
+                        detalhe: a.detalhe
+                    }));
+                    resultados[destino] = atualizarResultado(
+                        resultados[destino],
+                        editaveisAlvo.map(a => ({
+                            nome: `${a.identificacao} – ${nomeAlvo}`,
+                            resultado: a.resultado,
+                            identificacao: a.identificacao,
+                            tipoAgente: nomeAlvo,
+                            campo,
+                            id: a.id,
+                            detalhe: a.detalhe
+                        })),
+                        t.resultados.detalheFicha || '',
+                        editaveisAlvo
+                    );
                 });
             } else {
+                const amostrasEditaveis = editaveis.map(a => ({
+                    ...a,
+                    nome: a.tipoAgente ? `${a.identificacao} – ${a.tipoAgente}` : a.identificacao
+                }));
+                const amostras = amostrasEditaveis.filter(a => a.resultado).map(a => ({
+                    nome: a.nome,
+                    resultado: a.resultado,
+                    identificacao: a.identificacao,
+                    tipoAgente: a.tipoAgente,
+                    id: a.id,
+                    detalhe: a.detalhe
+                }));
                 resultados[exame] = atualizarResultado(
                     resultados[exame],
-                    amostrasDoMural(t.resultados.amostras),
-                    ''
+                    amostrasEditaveis.map(a => ({
+                        nome: a.nome,
+                        resultado: a.resultado,
+                        identificacao: a.identificacao,
+                        tipoAgente: a.tipoAgente,
+                        id: a.id,
+                        detalhe: a.detalhe
+                    })),
+                    t.resultados.detalheFicha || '',
+                    amostrasEditaveis
                 );
             }
+            if (resultados[exame]) resultados[exame].dadosMural = t.resultados;
+        }
+        if (resultados[exame] && Object.prototype.hasOwnProperty.call(t.resultados, 'resultadoFicha')) {
+            resultados[exame].resultado = t.resultados.resultadoFicha;
+        }
+        if (resultados[exame] && Object.prototype.hasOwnProperty.call(t.resultados, 'detalheFicha')) {
+            resultados[exame].detalhe = t.resultados.detalheFicha;
         }
     }
     return { vn, resultados, tarefasPorExame, semVinculo };
@@ -463,6 +631,75 @@ export function fichaComResultadosDoMural(ficha, tarefas) {
             resultados: { ...(ficha.laudo?.resultados || {}), ...m.resultados }
         }
     };
+}
+
+export async function salvarFichaEIntegrarResultados(protocolo, alteracoes) {
+    await exigirAdministradorAtual();
+    const ator = await obterAtorAuditoria();
+    const fontes = await Promise.all([
+        buscar('tarefas', 'fichaSV', protocolo),
+        buscar('tarefas', 'id', protocolo),
+        buscar('historico', 'fichaSV', protocolo),
+        buscar('historico', 'id', protocolo)
+    ]);
+    const tarefas = new Map();
+    fontes.flat().forEach(t => tarefas.set(`${t.colecao}/${t.docId}`, t));
+    const referenciaFicha = doc(db, 'fichasSV', idDoc(protocolo));
+    const referenciasTarefas = [...tarefas.values()].map(t => ({
+        tarefa: t,
+        referencia: doc(db, t.colecao, t.docId)
+    }));
+
+    return runTransaction(db, async transacao => {
+        const [snapshotFicha, ...snapshotsTarefas] = await Promise.all([
+            transacao.get(referenciaFicha),
+            ...referenciasTarefas.map(({ referencia }) => transacao.get(referencia))
+        ]);
+        if (!snapshotFicha.exists()) throw new Error(`Ficha ${protocolo} não encontrada.`);
+        const antesFicha = snapshotFicha.data();
+        const agora = new Date().toISOString();
+        const depoisFicha = JSON.parse(JSON.stringify({
+            ...antesFicha,
+            ...alteracoes,
+            protocolo,
+            criadoEm: antesFicha.criadoEm,
+            atualizadoEm: agora
+        }));
+
+        for (let indice = 0; indice < referenciasTarefas.length; indice++) {
+            const { tarefa, referencia } = referenciasTarefas[indice];
+            const snapshot = snapshotsTarefas[indice];
+            if (!snapshot.exists()) continue;
+            const tarefaAtual = {
+                ...snapshot.data(),
+                docId: tarefa.docId,
+                colecao: tarefa.colecao
+            };
+            const resultados = resultadoFichaParaMural(tarefaAtual, depoisFicha);
+            if (!resultados) continue;
+            const dados = { resultados, atualizadoEm: Timestamp.now() };
+            transacao.update(referencia, dados);
+            await anexarEventoAuditoria(transacao, {
+                acao: 'sincronizou resultado da ficha',
+                modulo: 'Resultados dos exames',
+                registroId: tarefa.docId,
+                registroNome: protocolo,
+                antes: tarefaAtual,
+                depois: { ...tarefaAtual, ...dados }
+            }, ator);
+        }
+
+        transacao.set(referenciaFicha, depoisFicha);
+        await anexarEventoAuditoria(transacao, {
+            acao: 'atualizou ficha e sincronizou resultados',
+            modulo: 'Fichas',
+            registroId: idDoc(protocolo),
+            registroNome: protocolo,
+            antes: antesFicha,
+            depois: depoisFicha
+        }, ator);
+        return depoisFicha;
+    });
 }
 
 // Observa em tempo real as tarefas do Mural (ativas e concluídas) ligadas ao protocolo.

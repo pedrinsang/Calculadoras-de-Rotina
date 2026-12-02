@@ -62,10 +62,20 @@ function linhasLaudo(f, item, r) {
     const vn = item.grupo.id === 'sorologia' ? amostrasDaVN(f.vn?.[item.id]) : [];
     const amostras = vn.length ? vn : (r.amostras || []);
     if (!amostras.length) {
-        return `<tr><td>${nome}</td><td class="centro ${classeRes(r.resultado)}">${esc(r.resultado || '')}</td><td>${esc(r.detalhe || '')}</td></tr>`;
+        const detalhesAmostras = (r.amostrasEditaveis || [])
+            .filter(amostra => amostra.detalhe)
+            .map(amostra => `${amostra.identificacao || 'Amostra'}${amostra.tipoAgente ? ` (${amostra.tipoAgente})` : ''}: ${amostra.detalhe}`);
+        const observacao = [r.detalhe, ...detalhesAmostras].filter(Boolean).join(' | ');
+        return `<tr><td>${nome}</td><td class="centro ${classeRes(r.resultado)}">${esc(r.resultado || '')}</td><td>${esc(observacao)}</td></tr>`;
     }
     const grupos = gruposPorResultado(amostras);
-    const obs = r.detalhe && !detalheAutomatico(r.detalhe) ? r.detalhe : '';
+    const detalhesAmostras = (r.amostrasEditaveis || [])
+        .filter(amostra => amostra.detalhe)
+        .map(amostra => `${amostra.identificacao || 'Amostra'}${amostra.tipoAgente ? ` (${amostra.tipoAgente})` : ''}: ${amostra.detalhe}`);
+    const obs = [
+        r.detalhe && !detalheAutomatico(r.detalhe) ? r.detalhe : '',
+        ...detalhesAmostras
+    ].filter(Boolean).join(' | ');
     const total = grupos.length + (obs ? 1 : 0);
     const linhas = grupos.map((g, n) => `<tr>${n === 0 ? `<td rowspan="${total}">${nome}</td>` : ''}
             <td class="centro ${classeRes(g.resultado)}">${esc(g.resultado)}</td>

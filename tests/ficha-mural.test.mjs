@@ -2,8 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { todosExames, examesDoLaudo } from '../assets/js/pages/ficha/sv-comum.js';
 import {
+  amostrasEditaveisDoMural,
   fichaComResultadosDoMural,
+  resultadoFichaParaMural,
   resultadosDoMural,
+  sincronizarTarefasDaFicha,
   tarefaParaExame
 } from '../assets/js/pages/ficha/sv-mural.js';
 
@@ -163,9 +166,9 @@ test('resultados de todos os tipos de exame retornam à ficha vinculada pelo ide
       assert.equal(resultado.resultados[exame.id]?.resultado, '', exame.id);
     } else {
       assert.equal(resultado.resultados[exame.id]?.resultado, 'Positivo', exame.id);
-      assert.deepEqual(resultado.resultados[exame.id]?.amostras, [
-        { nome: 'A-1', resultado: 'Positivo' }
-      ], exame.id);
+      assert.equal(resultado.resultados[exame.id]?.amostras[0]?.nome, 'A-1', exame.id);
+      assert.equal(resultado.resultados[exame.id]?.amostras[0]?.resultado, 'Positivo', exame.id);
+      assert.equal(resultado.resultados[exame.id]?.amostras[0]?.identificacao, 'A-1', exame.id);
     }
   }
 });
@@ -243,4 +246,189 @@ test('a ficha mescla o resultado do Mural com os dados existentes sem apagar exa
   assert.deepEqual(resultado.vn, dadosFicha.vn);
   assert.equal(resultado.laudo.resultados.outro_exame.resultado, 'Negativo');
   assert.equal(resultado.laudo.resultados.elisa_bvdv_pi_antigeno.resultado, 'Positivo');
+});
+
+test('uma observação da amostra não é confundida com um resultado de agente', () => {
+  const dadosFicha = ficha(['pcr_bpsv']);
+  const tarefa = {
+    tipo: 'MOLECULAR',
+    subTipo: 'PCR',
+    exameFicha: 'pcr_bpsv',
+    resultados: {
+      amostras: [{
+        id: 1,
+        tipoAgente: 'BPSV',
+        identificacao: 'A-1 revisada',
+        resultado: 'negativo',
+        detalhe: 'Ct 31'
+      }]
+    }
+  };
+
+  assert.deepEqual(amostrasEditaveisDoMural(tarefa), [{
+    id: 1,
+    identificacao: 'A-1 revisada',
+    tipoAgente: 'BPSV',
+    resultado: 'Negativo',
+    detalhe: 'Ct 31'
+  }]);
+
+  const sincronizada = fichaComResultadosDoMural(dadosFicha, [tarefa]);
+  assert.deepEqual(sincronizada.laudo.resultados.pcr_bpsv.amostras, [{
+    nome: 'A-1 revisada – BPSV',
+    resultado: 'Negativo',
+    identificacao: 'A-1 revisada',
+    tipoAgente: 'BPSV',
+    id: 1,
+    detalhe: 'Ct 31'
+  }]);
+});
+
+test('um caso com vários exames gera tarefas separadas e não duplica ao sincronizar novamente', async () => {
+  globalThis.__fakeFirestoreData.clear();
+  const ids = ['sorologia_bvdv', 'elisa_bvdv_pi_antigeno', 'pcr_bpsv', 'painel_brd'];
+  const dadosFicha = ficha(ids, {
+    protocolo: 'SV 41/26',
+    identificacao: { dataEntrada: '2026-12-01' },
+    amostras: { identificacao: 'A-1; A-2', especie: 'Bovina', tipo: 'Soro' }
+  });
+
+  const primeira = await sincronizarTarefasDaFicha(dadosFicha, { uid: 'recepcao-1', sigla: 'REC' });
+  let tarefas = [...globalThis.__fakeFirestoreData.entries()]
+    .filter(([chave]) => chave.startsWith('tarefas/'))
+    .map(([, tarefa]) => tarefa);
+
+  assert.equal(primeira.criadas, ids.length);
+  assert.equal(tarefas.length, ids.length);
+  assert.deepEqual(new Set(tarefas.map(tarefa => tarefa.exameFicha)), new Set(ids));
+  assert.ok(tarefas.every(tarefa =>
+    tarefa.fichaSV === dadosFicha.protocolo &&
+    tarefa.quantidade === 2 &&
+    tarefa.observacoes.includes('Amostras: A-1, A-2')
+  ));
+  assert.deepEqual(new Set(tarefas.map(tarefa => tarefa.tipo)), new Set([
+    'SN', 'ELISA', 'MOLECULAR'
+  ]));
+
+  const segunda = await sincronizarTarefasDaFicha(dadosFicha, { uid: 'recepcao-1', sigla: 'REC' });
+  tarefas = [...globalThis.__fakeFirestoreData.entries()]
+    .filter(([chave]) => chave.startsWith('tarefas/'));
+  assert.equal(segunda.criadas, 0);
+  assert.equal(tarefas.length, ids.length);
+});
+
+test('exames incluídos no Mural por agentes diferentes retornam ao mesmo protocolo sem misturar alvos', () => {
+  const dadosFicha = ficha([
+    'elisa_bvdv_pi_antigeno', 'pcr_bpsv', 'pcr_bohv2'
+  ], { protocolo: 'SV 43/26' });
+  const tarefas = [
+    {
+      id: dadosFicha.protocolo,
+      criadoPor: 'agente-elisa',
+      tipo: 'ELISA',
+      subTipo: 'ELISA BVDV',
+      resultados: {
+        amostras: [{ id: 1, identificacao: 'S-1', resultado: 'positivo', detalhe: 'DO 0,8' }]
+      }
+    },
+    {
+      id: dadosFicha.protocolo,
+      criadoPor: 'agente-pcr',
+      tipo: 'MOLECULAR',
+      subTipo: 'PCR',
+      alvo: 'BPSV',
+      resultados: {
+        amostras: [{ id: 1, tipoAgente: 'BPSV', identificacao: 'S-1', resultado: 'negativo' }]
+      }
+    }
+  ];
+
+  const retorno = resultadosDoMural(dadosFicha, tarefas);
+
+  assert.equal(retorno.semVinculo.length, 0);
+  assert.equal(retorno.resultados.elisa_bvdv_pi_antigeno.amostras[0].resultado, 'Positivo');
+  assert.equal(retorno.resultados.elisa_bvdv_pi_antigeno.amostras[0].detalhe, 'DO 0,8');
+  assert.equal(retorno.resultados.pcr_bpsv.amostras[0].resultado, 'Negativo');
+  assert.equal(retorno.resultados.pcr_bohv2, undefined);
+});
+
+test('alterações da ficha atualizam amostras em andamento e no histórico sem apagar resultados', async () => {
+  globalThis.__fakeFirestoreData.clear();
+  const dadosFicha = ficha(['elisa_bvdv_pi_antigeno'], {
+    protocolo: 'SV 42/26',
+    amostras: { identificacao: 'A-1 corrigida; A-2', especie: 'Bovina', tipo: 'Soro' }
+  });
+  const resultadoSalvo = {
+    amostras: [{ id: 1, identificacao: 'A-1', resultado: 'positivo' }],
+    dataRegistro: '2026-12-01'
+  };
+  globalThis.__fakeFirestoreData.set('tarefas/em-andamento', {
+    id: dadosFicha.protocolo,
+    fichaSV: dadosFicha.protocolo,
+    exameFicha: 'elisa_bvdv_pi_antigeno',
+    tipo: 'ELISA',
+    status: 'em-progresso',
+    resultados: resultadoSalvo
+  });
+  globalThis.__fakeFirestoreData.set('historico/concluida', {
+    id: dadosFicha.protocolo,
+    fichaSV: dadosFicha.protocolo,
+    exameFicha: 'elisa_bvdv_pi_antigeno',
+    tipo: 'ELISA',
+    status: 'resultados-registrados',
+    resultados: resultadoSalvo
+  });
+
+  const sincronizacao = await sincronizarTarefasDaFicha(dadosFicha);
+
+  assert.equal(sincronizacao.atualizadas, 2);
+  for (const chave of ['tarefas/em-andamento', 'historico/concluida']) {
+    const tarefa = globalThis.__fakeFirestoreData.get(chave);
+    assert.equal(tarefa.quantidade, 2);
+    assert.ok(tarefa.observacoes.includes('Amostras: A-1 corrigida, A-2'));
+    assert.deepEqual(tarefa.resultados, resultadoSalvo);
+  }
+  assert.equal(globalThis.__fakeFirestoreData.get('tarefas/em-andamento').status, 'em-progresso');
+});
+
+test('edições de identificação, resultado e detalhe na ficha voltam ao mural e são lidas de volta', () => {
+  const dadosFicha = ficha(['pcr_bpsv'], {
+    laudo: {
+      resultados: {
+        pcr_bpsv: {
+          resultado: 'Negativo',
+          detalhe: 'Revisado pelo responsável',
+          amostrasEditaveis: [{
+            id: 1,
+            tipoAgente: 'BPSV',
+            identificacao: 'A-1 corrigida',
+            resultado: 'Negativo',
+            detalhe: 'Ct 31'
+          }]
+        }
+      }
+    }
+  });
+  const tarefa = {
+    tipo: 'MOLECULAR',
+    subTipo: 'PCR',
+    exameFicha: 'pcr_bpsv',
+    resultados: { amostras: [{ id: 1, identificacao: 'A-1', resultado: 'positivo' }] }
+  };
+
+  tarefa.resultados = resultadoFichaParaMural(tarefa, dadosFicha);
+  assert.deepEqual(tarefa.resultados.amostras, [{
+    id: 1,
+    identificacao: 'A-1 corrigida',
+    tipoAgente: 'BPSV',
+    resultado: 'negativo',
+    detalhe: 'Ct 31'
+  }]);
+  assert.equal(tarefa.resultados.resultadoFicha, 'Negativo');
+  assert.equal(tarefa.resultados.detalheFicha, 'Revisado pelo responsável');
+
+  const resultadoFicha = fichaComResultadosDoMural(dadosFicha, [tarefa]);
+  assert.equal(resultadoFicha.laudo.resultados.pcr_bpsv.amostrasEditaveis[0].identificacao, 'A-1 corrigida');
+  assert.equal(resultadoFicha.laudo.resultados.pcr_bpsv.amostrasEditaveis[0].detalhe, 'Ct 31');
+  assert.equal(resultadoFicha.laudo.resultados.pcr_bpsv.amostras[0].resultado, 'Negativo');
 });

@@ -1,14 +1,48 @@
 const firestoreStub = `
-  export const collection = () => ({});
-  export const query = () => ({});
-  export const where = () => ({});
-  export const getDocs = async () => ({ docs: [] });
-  export const getDoc = async () => ({ exists: () => false });
-  export const doc = () => ({});
+  const dados = globalThis.__fakeFirestoreData ||= new Map();
+  let sequencia = 0;
+  const copiar = valor => structuredClone(valor);
+  const chave = referencia => referencia.collection + '/' + referencia.id;
+  const snapshot = (id, valor) => ({
+    id,
+    exists: () => valor !== undefined,
+    data: () => copiar(valor)
+  });
+  export const collection = (_db, nome) => ({ collection: nome });
+  export const query = (referencia, ...filtros) => ({ ...referencia, filtros });
+  export const where = (campo, operador, valor) => ({ campo, operador, valor });
+  export const getDocs = async referencia => ({
+    docs: [...dados.entries()]
+      .filter(([id]) => id.startsWith(referencia.collection + '/'))
+      .map(([id, valor]) => ({ id: id.slice(referencia.collection.length + 1), valor }))
+      .filter(({ valor }) => (referencia.filtros || []).every(filtro =>
+        filtro.operador !== '==' || valor[filtro.campo] === filtro.valor
+      ))
+      .map(({ id, valor }) => ({ id, data: () => copiar(valor) }))
+  });
+  export const getDoc = async referencia => snapshot(referencia.id, dados.get(chave(referencia)));
+  export const doc = (pai, nome, id) => {
+    const colecao = id === undefined ? pai.collection : nome;
+    const identificador = id === undefined ? 'teste-' + (++sequencia) : id;
+    return { collection: colecao, id: identificador };
+  };
   export const onSnapshot = () => () => {};
-  export const runTransaction = async () => {};
-  export const serverTimestamp = () => null;
-  export const writeBatch = () => ({});
+  export const runTransaction = async (_db, callback) => callback({
+    get: getDoc,
+    set: (referencia, valor) => dados.set(chave(referencia), copiar(valor)),
+    update: (referencia, valor) => dados.set(chave(referencia), { ...dados.get(chave(referencia)), ...copiar(valor) }),
+    delete: referencia => dados.delete(chave(referencia))
+  });
+  export const serverTimestamp = () => new Date();
+  export const writeBatch = () => {
+    const operacoes = [];
+    return {
+      set: (referencia, valor) => operacoes.push(() => dados.set(chave(referencia), copiar(valor))),
+      update: (referencia, valor) => operacoes.push(() => dados.set(chave(referencia), { ...dados.get(chave(referencia)), ...copiar(valor) })),
+      delete: referencia => operacoes.push(() => dados.delete(chave(referencia))),
+      commit: async () => operacoes.forEach(operacao => operacao())
+    };
+  };
   export class Timestamp {
     static now() { return new Date(); }
     static fromDate(value) { return value; }
@@ -25,7 +59,13 @@ const mocks = new Map([
     export const criarEventoAuditoria = async () => {};
     export const exigirAdministradorAtual = async () => {};
     export const exigirSecretariaAtual = async () => {};
-    export const gravarComAuditoria = async () => {};
+    export const gravarComAuditoria = async ({ operacao, referencia, dados }) => {
+      const store = globalThis.__fakeFirestoreData;
+      const chave = referencia.collection + '/' + referencia.id;
+      if (operacao === 'criar') store.set(chave, structuredClone(dados));
+      else if (operacao === 'atualizar') store.set(chave, { ...store.get(chave), ...structuredClone(dados) });
+      else if (operacao === 'excluir') store.delete(chave);
+    };
     export const novaReferenciaAuditoria = () => ({});
     export const obterAtorAuditoria = async () => ({});
   `]

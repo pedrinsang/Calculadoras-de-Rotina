@@ -5,14 +5,18 @@ import {
     renderVNForm, coletarVNForm, renderCobrancaForm, coletarCobrancaForm,
     amostrasDaVN, gruposPorResultado, resultadoGeral, detalheAutomatico
 } from "./sv-comum.js";
-import { obterFicha, atualizarFicha, STATUS } from "../../utils/svFichasDB.js";
-import { observarTarefasDaFicha, resultadosDoMural, descreverTarefa, statusTarefa } from "./sv-mural.js";
+import { obterFicha, STATUS } from "../../utils/svFichasDB.js";
+import {
+    observarTarefasDaFicha, resultadosDoMural, descreverTarefa, statusTarefa,
+    salvarFichaEIntegrarResultados
+} from "./sv-mural.js";
 
 const $ = (id) => document.getElementById(id);
 const protocolo = new URLSearchParams(location.search).get('id');
 let ficha = null;
 // Resultado por amostra/pool de cada exame (vindo do Mural ou salvo na ficha): { exame: [{ nome, resultado }] }
 let amostrasPorExame = {};
+const examesEditadosLocalmente = new Set();
 
 function renderResumo(f) {
     const itens = [
@@ -42,6 +46,14 @@ function renderResultados(f) {
     } else {
         $('resultados').innerHTML = marcados.map(i => {
             const r = res[i.id] || {};
+            const linhas = i.grupo.id === 'sorologia' ? [] :
+                (r.amostrasEditaveis || (r.amostras || []).map((amostra, indice) => ({
+                    id: amostra.id || indice + 1,
+                    identificacao: amostra.identificacao || amostra.nome || '',
+                    tipoAgente: amostra.tipoAgente || '',
+                    resultado: amostra.resultado || '',
+                    detalhe: amostra.detalhe || ''
+                })));
             return `
             <div class="sv-resultado" data-resultado="${i.id}">
                 <div class="sv-resultado-nome"><span>${esc(nomeExame(f, i))}</span><small>${esc(i.grupo.secao ? i.grupo.secao + ' · ' : '')}${esc(i.grupo.titulo)}</small></div>
@@ -50,6 +62,7 @@ function renderResultados(f) {
                 </select>
                 <input type="text" placeholder="Detalhes / valor / observação" value="${esc(r.detalhe || '')}" aria-label="Detalhes de ${esc(nomeExame(f, i))}">
                 <div class="sv-resultado-amostras" hidden></div>
+                <div class="sv-resultado-edicao" ${linhas.length ? '' : 'hidden'}>${linhas.map(linhaAmostraEditavel).join('')}</div>
             </div>`;
         }).join('');
     }
@@ -59,14 +72,46 @@ function renderResultados(f) {
     $('aborto-teste-resultado').value = f.laudo?.abortoTesteResultado || '';
 }
 
+function linhaAmostraEditavel(amostra, indice) {
+    const resultado = amostra.resultado || '';
+    const opcoes = OPCOES_RESULTADO.includes(resultado) ? OPCOES_RESULTADO : ['', resultado, ...OPCOES_RESULTADO.slice(1)];
+    return `
+        <div class="sv-amostra-editavel" data-amostra-editavel data-id="${esc(amostra.id || indice + 1)}"
+            data-campo="${esc(amostra.campo || '')}" data-tipo-agente="${esc(amostra.tipoAgente || '')}">
+            <label>Amostra / identificação
+                <input type="text" data-amostra-identificacao value="${esc(amostra.identificacao || amostra.nome || '')}">
+            </label>
+            <label>Resultado
+                <select data-amostra-resultado>
+                    ${opcoes.map(opcao => `<option value="${esc(opcao)}" ${resultado === opcao ? 'selected' : ''}>${opcao ? esc(opcao) : 'Resultado…'}</option>`).join('')}
+                </select>
+            </label>
+            <label>Detalhe / observação
+                <input type="text" data-amostra-detalhe value="${esc(amostra.detalhe || '')}">
+            </label>
+            ${amostra.tipoAgente ? `<span class="sv-amostra-agente">${esc(amostra.tipoAgente)}</span>` : ''}
+        </div>`;
+}
+
 function coletarLaudo() {
     const resultados = {};
     document.querySelectorAll('[data-resultado]').forEach(el => {
         const amostras = amostrasDoExame(el.dataset.resultado);
+        const areaEdicao = el.querySelector('.sv-resultado-edicao');
+        const amostrasEditaveis = [...areaEdicao.querySelectorAll('[data-amostra-editavel]')].map(linha => ({
+            id: Number(linha.dataset.id) || 1,
+            campo: linha.dataset.campo || '',
+            tipoAgente: linha.dataset.tipoAgente || '',
+            identificacao: linha.querySelector('[data-amostra-identificacao]').value.trim(),
+            resultado: linha.querySelector('[data-amostra-resultado]').value,
+            detalhe: linha.querySelector('[data-amostra-detalhe]').value.trim()
+        }));
         resultados[el.dataset.resultado] = {
             resultado: el.querySelector('select').value,
             detalhe: el.querySelector('input').value.trim(),
-            ...(amostras.length ? { amostras } : {})
+            ...(amostras.length ? { amostras } : {}),
+            ...(amostrasEditaveis.length || areaEdicao.dataset.editavel === 'true'
+                ? { amostrasEditaveis } : {})
         };
     });
     return {
@@ -92,13 +137,14 @@ async function salvar(emitir) {
     botoes.forEach(b => { b.disabled = true; });
     try {
         const status = emitir ? STATUS.LAUDO_EMITIDO : (ficha.status || STATUS.AGUARDANDO);
-        ficha = await atualizarFicha(protocolo, {
+        ficha = await salvarFichaEIntegrarResultados(protocolo, {
             laudo,
             vn: coletarVNForm($('vn')),
             cobranca: coletarCobrancaForm($('cobranca')),
             status,
             ...(emitir ? { envioLaudo: { enviado: false } } : {})
         });
+        examesEditadosLocalmente.clear();
         if (emitir) {
             location.href = `sv-visualizar.html?id=${encodeURIComponent(protocolo)}`;
             return;
@@ -145,6 +191,31 @@ async function iniciar(usuario) {
     observarTarefasDaFicha(protocolo, aplicarMural, () => {
         $('mural-painel').innerHTML = '<span class="sv-mural-aviso">Não foi possível ler as tarefas do Mural agora.</span>';
     });
+
+    $('resultados').addEventListener('input', marcarExameEditado);
+    $('resultados').addEventListener('change', marcarExameEditado);
+    $('vn').addEventListener('input', event => {
+        const exame = event.target.closest('[data-vn]')?.dataset.vn;
+        if (exame) examesEditadosLocalmente.add(exame);
+    });
+    $('vn').addEventListener('change', event => {
+        const exame = event.target.closest('[data-vn]')?.dataset.vn;
+        if (exame) examesEditadosLocalmente.add(exame);
+    });
+}
+
+function marcarExameEditado(event) {
+    const exame = event.target.closest('[data-resultado]')?.dataset.resultado;
+    if (!exame) return;
+    examesEditadosLocalmente.add(exame);
+    if (event.target.matches('[data-amostra-editavel] input, [data-amostra-editavel] select')) {
+        const linhas = amostrasDoExame(exame);
+        if (linhas.length) {
+            const sel = event.target.closest('[data-resultado]').querySelector(':scope > select');
+            sel.value = resultadoGeral(linhas);
+        }
+        atualizarAmostras();
+    }
 }
 
 // ------------------------------------------------------------------
@@ -153,6 +224,24 @@ async function iniciar(usuario) {
 function amostrasDoExame(exame) {
     const vn = coletarVNForm($('vn'))[exame];
     if (vn) return amostrasDaVN(vn);
+    const elemento = document.querySelector(`[data-resultado="${exame}"]`);
+    const linhasEditaveis = [...(elemento?.querySelectorAll('.sv-resultado-edicao [data-amostra-editavel]') || [])];
+    if (linhasEditaveis.length) {
+        return linhasEditaveis.map(linha => {
+            const identificacao = linha.querySelector('[data-amostra-identificacao]').value.trim();
+            const tipoAgente = linha.dataset.tipoAgente || '';
+            const resultado = linha.querySelector('[data-amostra-resultado]').value;
+            return {
+                nome: tipoAgente ? `${identificacao} – ${tipoAgente}` : identificacao,
+                resultado,
+                id: Number(linha.dataset.id) || undefined,
+                campo: linha.dataset.campo || '',
+                identificacao,
+                tipoAgente,
+                detalhe: linha.querySelector('[data-amostra-detalhe]').value.trim()
+            };
+        }).filter(amostra => amostra.nome && amostra.resultado);
+    }
     return amostrasPorExame[exame] || [];
 }
 
@@ -198,18 +287,28 @@ function aplicarMural(tarefas) {
     // Resultado por exame: o Mural tem prioridade quando já há resultado lançado
     Object.entries(m.resultados).forEach(([exame, r]) => {
         const el = document.querySelector(`[data-resultado="${exame}"]`);
-        if (!el) return;
+        if (!el || examesEditadosLocalmente.has(exame)) return;
         const sel = el.querySelector('select');
         const input = el.querySelector('input');
-        if (r.amostras?.length) {
+        if (Array.isArray(r.amostrasEditaveis)) {
+            const area = el.querySelector('.sv-resultado-edicao');
+            area.dataset.editavel = 'true';
+            area.innerHTML = r.amostrasEditaveis.map(linhaAmostraEditavel).join('');
+            area.hidden = !r.amostrasEditaveis.length;
+            amostrasPorExame[exame] = r.amostras || [];
+        }
+        if (Array.isArray(r.amostrasEditaveis)) {
+            sel.value = r.resultado || '';
+            input.value = r.detalhe || '';
+        } else if (r.amostras?.length) {
             // Por amostra: o resultado geral só é preenchido quando todas concordam (misto fica em branco)
             amostrasPorExame[exame] = r.amostras;
             sel.value = resultadoGeral(r.amostras);
             if (r.detalhe) input.value = r.detalhe;
             else if (detalheAutomatico(input.value)) input.value = '';
         } else {
-            if (r.resultado && [...sel.options].some(o => o.value === r.resultado)) sel.value = r.resultado;
-            if (r.detalhe) input.value = r.detalhe;
+            if ([...sel.options].some(o => o.value === r.resultado)) sel.value = r.resultado || '';
+            input.value = r.detalhe || '';
         }
         const nome = el.querySelector('.sv-resultado-nome span');
         if (nome && !nome.querySelector('.sv-mural-selo')) nome.insertAdjacentHTML('beforeend', '<span class="sv-mural-selo">do Mural</span>');
@@ -218,7 +317,11 @@ function aplicarMural(tarefas) {
     // VN: amostras e títulos vindos da SN do Mural substituem as do vírus correspondente
     if (Object.keys(m.vn).length) {
         const atual = coletarVNForm($('vn'));
-        renderVNForm($('vn'), { ...ficha, vn: { ...atual, ...m.vn } }, ficha.amostras?.identificacao);
+        const vnAtualizado = { ...atual };
+        Object.entries(m.vn).forEach(([exame, linhas]) => {
+            if (!examesEditadosLocalmente.has(exame)) vnAtualizado[exame] = linhas;
+        });
+        renderVNForm($('vn'), { ...ficha, vn: vnAtualizado }, ficha.amostras?.identificacao);
         Object.keys(m.vn).forEach(v => {
             const h = document.querySelector(`[data-vn="${v}"] h4`);
             if (h && !h.querySelector('.sv-mural-selo')) h.insertAdjacentHTML('beforeend', '<span class="sv-mural-selo">do Mural</span>');

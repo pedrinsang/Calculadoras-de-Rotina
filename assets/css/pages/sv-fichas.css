@@ -214,6 +214,12 @@ body.sv-page {
 /* Resultado por amostra/pool (cada classificação separada; positivos em negrito) */
 .sv-resultado-amostras { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 0.3rem; border: 3px dashed #1f7a55; border-radius: 8px; padding: 0.45rem 0.7rem; background: #fafdfb; }
 .sv-resultado-amostras[hidden] { display: none; }
+.sv-resultado-edicao { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 0.5rem; border: 1px solid #cfe2d7; border-radius: 8px; padding: 0.65rem; background: #fafdfb; }
+.sv-resultado-edicao[hidden] { display: none; }
+.sv-amostra-editavel { display: grid; grid-template-columns: minmax(140px, 1fr) minmax(140px, 0.8fr) minmax(180px, 1.4fr) auto; gap: 0.5rem; align-items: end; }
+.sv-amostra-editavel label { display: flex; flex-direction: column; gap: 0.2rem; color: var(--verde-escuro); font-size: 0.85rem; font-weight: 600; }
+.sv-amostra-editavel input, .sv-amostra-editavel select { width: 100%; padding: 0.5rem 0.6rem; border: 1px solid #ccc; border-radius: 8px; font-size: 0.95rem; background: #fff; min-width: 0; }
+.sv-amostra-agente { color: #555; font-size: 0.85rem; }
 .sv-res-grupo { font-size: 0.95rem; color: #333; }
 .sv-res-grupo > span { display: inline-block; min-width: 7.5rem; font-weight: 600; }
 .sv-res-pos { font-weight: 700; color: #b71c1c; }
@@ -321,6 +327,7 @@ body.sv-page {
   .sv-busca { grid-template-columns: 1fr 1fr; }
   .sv-busca > div:first-child { grid-column: 1 / -1; }
   .sv-resultado { grid-template-columns: 1fr; gap: 0.35rem; }
+  .sv-amostra-editavel { grid-template-columns: 1fr; }
   .sv-exames-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 0.3rem 0.4rem; }
   .sv-exame { padding: 0.35rem 0.4rem; font-size: 0.92rem; }
   .sv-vn-linha { grid-template-columns: 1fr 100px 40px; }
