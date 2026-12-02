@@ -80,6 +80,11 @@ Para obter uma cópia local funcionando, siga estas etapas.
 -   Um navegador web moderno (Chrome, Firefox, Edge, Safari).
 -   Git (para clonar o repositório).
 -   (Opcional, para desenvolvimento) Um servidor web local simples (como Live Server para VSCode) para evitar problemas com CORS ao carregar módulos JS ou acessar arquivos locais.
+-   Node.js 20.6 ou superior para executar os testes automatizados com `npm test`.
+
+### Testes automatizados
+
+Execute `npm test` para verificar a criação de tarefas a partir da ficha, a conversão de resultados do Mural para o laudo, os alvos de painéis multiplex e os rótulos exibidos na TV. Os testes usam substitutos locais do Firebase e não acessam dados reais.
 
 ### Instalação e Configuração
 

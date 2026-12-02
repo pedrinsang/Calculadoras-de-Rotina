@@ -1,0 +1,50 @@
+export function ehPCR(tarefa) {
+  const tipo = String(tarefa.tipo || '').trim().toUpperCase();
+  const subTipo = String(tarefa.subTipo || '').trim().toUpperCase();
+  return tipo === 'PCR' || (tipo === 'MOLECULAR' && ['PCR', 'RT-PCR'].includes(subTipo));
+}
+
+export function exameRaivaImunofluorescencia(tarefa) {
+  const tipo = String(tarefa?.tipo || '').toUpperCase();
+  const exame = `${tarefa?.alvo || ''} ${tarefa?.exameFichaNome || ''}`.toLowerCase();
+  return tipo.startsWith('RAIVA') &&
+    (tarefa?.exameFicha === 'raiva_imunofluorescencia' || exame.includes('imunofluoresc'));
+}
+
+export function nomeExame(tarefa) {
+  if (exameRaivaImunofluorescencia(tarefa)) return 'IFA- RAIVA';
+  const limparNome = valor => String(valor || '').trim().replace(/^Outros\s*:\s*/i, '');
+  const ficha = limparNome(tarefa.exameFichaNome);
+  const tipo = limparNome(tarefa.tipo);
+  const subTipo = limparNome(tarefa.subTipo);
+  const alvo = limparNome(tarefa.alvo);
+  if (ehPCR(tarefa)) {
+    const exame = ficha && ficha.toLowerCase() !== 'outros' ? ficha : alvo;
+    const fichaJaDescrita = ficha.toUpperCase().startsWith(tipo.toUpperCase()) &&
+      (!subTipo || ficha.toUpperCase().includes(subTipo.toUpperCase()));
+    if (fichaJaDescrita) return ficha;
+    return [tipo, subTipo, exame].filter(Boolean).join(' — ');
+  }
+  if (String(tarefa.tipo || '').toUpperCase().startsWith('SN')) {
+    const base = ficha && ficha.toLowerCase() !== 'outros'
+      ? ficha
+      : [subTipo, alvo].filter(Boolean).join(' · ');
+    if (!base) return tipo || alvo;
+    return /^SN\b/i.test(base) ? base : `SN ${base}`;
+  }
+  if (ficha && ficha.toLowerCase() !== 'outros') return ficha;
+  const base = alvo && /^PCR\b/i.test(alvo)
+    ? alvo
+    : [subTipo, alvo].filter(Boolean).join(' · ');
+  if (base) return base;
+  if (tipo.toLowerCase() === 'outros') return alvo || tipo;
+  return tipo || alvo;
+}
+
+export function nomesExame(tarefa) {
+  const texto = [tarefa.tipo, tarefa.subTipo, tarefa.alvo, tarefa.exameFichaNome].filter(Boolean).join(' ');
+  if (!/BVDV/i.test(texto) || !/(?:BoHV\s*-?\s*1|IBR)/i.test(texto)) return [nomeExame(tarefa)];
+  if (String(tarefa.tipo || '').toUpperCase().startsWith('SN')) return ['SN BVDV', 'SN BoHV-1/IBR'];
+  if (`${tarefa.tipo || ''} ${tarefa.subTipo || ''}`.toUpperCase().includes('PCR')) return ['PCR BVDV', 'PCR BoHV-1'];
+  return [nomeExame(tarefa)];
+}

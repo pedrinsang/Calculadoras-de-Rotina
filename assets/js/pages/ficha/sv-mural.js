@@ -46,7 +46,7 @@ export function tarefaParaExame(ficha, item) {
     switch (item.id) {
         case 'sorologia_bvdv': return { tipo: 'SN', subTipo: 'SN BVDV-1', alvo: null };
         case 'sorologia_bohv1_ibr': return { tipo: 'SN', subTipo: 'SN IBR', alvo: null };
-        case 'sorologia_outro': return { tipo: 'SN', subTipo: subtipoSNOutro(outro), alvo: outro || null };
+        case 'sorologia_outro': return { tipo: 'SN', subTipo: subtipoSNOutro(outro) || 'SN Outro', alvo: outro || null };
         case 'elisa_bvdv_pi_antigeno': return { tipo: 'ELISA', subTipo: 'ELISA BVDV', alvo: null };
         case 'elisa_leucose_anticorpo': return { tipo: 'ELISA', subTipo: 'ELISA LEUCOSE', alvo: null };
         case 'raiva_imunofluorescencia': return { tipo: 'RAIVA', subTipo: null, alvo: 'Imunofluorescência' };
@@ -340,7 +340,7 @@ const ROTULOS_ALVO = {
     coronavirusEquino: 'Coronavírus equino', rotavirusEquino: 'Rotavírus equino',
     vaccinia: 'Vaccinia', pseudocowpox: 'Pseudocowpox', estomatitePapular: 'Estomatite papular', herpesvirus: 'Herpesvírus',
     ecoli: 'E. coli', salmonella: 'Salmonella', cryptosporidium: 'Cryptosporidium',
-    brsv: 'BRSV', bohv: 'BoHV', bvdv: 'BVDV', bpiv3: 'BPIV-3',
+    brsv: 'BRSV', bohv: 'BoHV', bohv1: 'BoHV-1', bvdv: 'BVDV', bpiv3: 'BPIV-3',
     virusRaiva: 'Vírus da raiva', ehv1: 'EHV-1', flavivirus: 'Flavivírus', alphavirus: 'Alphavírus', veev: 'VEEV'
 };
 
@@ -418,11 +418,8 @@ export function resultadosDoMural(ficha, tarefas) {
             const amostras = amostrasDaVN(vn[exame]);
             resultados[exame] = { resultado: resultadoGeral(amostras), detalhe: '', amostras };
         } else if (Array.isArray(t.resultados.amostras)) {
-            const camposAlvo = [
-                ['bvdv', 'BVDV'],
-                ['bohv1', 'BoHV-1'],
-                ['bohv', 'BoHV-1']
-            ].filter(([campo]) => t.resultados.amostras.some(a => a[campo] !== '' && a[campo] != null));
+            const camposAlvo = Object.entries(ROTULOS_ALVO)
+                .filter(([campo]) => t.resultados.amostras.some(a => a[campo] !== '' && a[campo] != null));
             if (camposAlvo.length) {
                 camposAlvo.forEach(([campo, nomeAlvo]) => {
                     const destino = examesDoLaudo(ficha).find(item =>
@@ -431,6 +428,7 @@ export function resultadosDoMural(ficha, tarefas) {
                     const amostrasAlvo = amostrasDoMural(t.resultados.amostras.map(a => ({
                         id: a.id,
                         identificacao: a.identificacao,
+                        tipoAgente: nomeAlvo,
                         resultado: a[campo]
                     })));
                     const detalhe = t.resultados.amostras
