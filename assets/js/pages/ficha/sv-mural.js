@@ -375,6 +375,17 @@ export function amostrasEditaveisDoMural(tarefa) {
             id: Number(amostra.id) || indice + 1,
             identificacao
         };
+        if (tarefa.subTipo === 'Multiplex Diarreia Neonatal Bovina') {
+            return ['coronavirusBovino', 'rotavirusBovino']
+                .filter(campo => Object.prototype.hasOwnProperty.call(amostra, campo))
+                .map(campo => ({
+                    ...base,
+                    campo,
+                    tipoAgente: ROTULOS_ALVO[campo],
+                    resultado: rotuloMural(amostra[campo]),
+                    detalhe: String(amostra[`${campo}Detalhe`] || '')
+                }));
+        }
         const campos = Object.keys(ROTULOS_ALVO).filter(campo =>
             Object.prototype.hasOwnProperty.call(amostra, campo)
         );

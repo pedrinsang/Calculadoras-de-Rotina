@@ -616,13 +616,14 @@ async function registrarResultadoPCRDuplo(tarefa, tarefaRef, alvos) {
 // Função para PCR simples (sem seleção de DNA/RNA)
 async function registrarResultadoMolecularSimples(tarefa, tarefaRef) {
     const existentes = Array.isArray(tarefa.resultados?.amostras) ? tarefa.resultados.amostras : [];
-    const quantidadeInicial = Math.max(Number(tarefa.quantidade) || 1, existentes.length, 1);
+    const identificacoesFicha = Array.isArray(tarefa.identificacoesAmostras) ? tarefa.identificacoesAmostras : [];
+    const quantidadeInicial = Math.max(Number(tarefa.quantidade) || 1, existentes.length, identificacoesFicha.length, 1);
     const amostras = Array.from({ length: quantidadeInicial }, (_, index) => {
         const anterior = existentes[index] || {};
         return {
             id: index + 1,
             tipoAgente: anterior.tipoAgente || anterior.agente || tarefa.alvo || '',
-            identificacao: anterior.identificacao || '',
+            identificacao: anterior.identificacao || identificacoesFicha[index] || '',
             resultado: String(anterior.resultado || '').toLowerCase()
         };
     });
@@ -764,11 +765,18 @@ async function registrarResultadoMolecularSimples(tarefa, tarefaRef) {
             linha.querySelector(campo).focus();
             return;
         }
+        const identificacoes = amostrasAtualizadas.map(amostra => amostra.identificacao.toLocaleLowerCase('pt-BR'));
+        if (new Set(identificacoes).size !== identificacoes.length) {
+            erroAmostra.textContent = "Cada amostra precisa ter uma identificação única.";
+            erroAmostra.hidden = false;
+            return;
+        }
 
         try {
             mostrarLoading();
             await salvarResultadoAuditado(tarefaRef, {
                 quantidade: amostrasAtualizadas.length,
+                identificacoesAmostras: amostrasAtualizadas.map(amostra => amostra.identificacao),
                 resultados: {
                     amostras: amostrasAtualizadas,
                     dataRegistro: Timestamp.now()
@@ -1430,298 +1438,161 @@ async function registrarResultadoMultiplexCrostasBovina(tarefa, tarefaRef) {
 
 // Função para Multiplex Diarreia Neonatal Bovina
 async function registrarResultadoMultiplexDiarreiaBovinaNeonatal(tarefa, tarefaRef) {
-    // Array de amostras baseado na quantidade
-    const amostras = [];
-    for (let i = 0; i < tarefa.quantidade; i++) {
-        amostras.push({
-            id: i + 1,
-            identificacao: tarefa.resultados?.amostras?.[i]?.identificacao || "",
-            ecoli: tarefa.resultados?.amostras?.[i]?.ecoli || "negativo", // Padrão negativo
-            salmonella: tarefa.resultados?.amostras?.[i]?.salmonella || "negativo", // Padrão negativo
-            coronavirusBovino: tarefa.resultados?.amostras?.[i]?.coronavirusBovino || "negativo", // Padrão negativo
-            rotavirusBovino: tarefa.resultados?.amostras?.[i]?.rotavirusBovino || "negativo", // Padrão negativo
-            cryptosporidium: tarefa.resultados?.amostras?.[i]?.cryptosporidium || "negativo" // Padrão negativo
-        });
-    }
-
-    // Criar o modal
-    const modal = document.createElement("div");
-    modal.className = "modal-resultados";
+    const existentes = Array.isArray(tarefa.resultados?.amostras) ? tarefa.resultados.amostras : [];
+    const identificacoesFicha = Array.isArray(tarefa.identificacoesAmostras) ? tarefa.identificacoesAmostras : [];
+    const quantidadeInicial = Math.max(Number(tarefa.quantidade) || 1, existentes.length, identificacoesFicha.length, 1);
+    const amostras = Array.from({ length: quantidadeInicial }, (_, indice) => {
+        const anterior = existentes[indice] || {};
+        return {
+            id: indice + 1,
+            identificacao: anterior.identificacao || identificacoesFicha[indice] || '',
+            coronavirusBovino: anterior.coronavirusBovino || '',
+            rotavirusBovino: anterior.rotavirusBovino || ''
+        };
+    });
+    const modal = document.createElement('div');
+    modal.className = 'modal-resultados';
+    const linhaAmostra = (amostra, indice) => `
+        <tr data-amostra-row>
+            <td><input type="text" class="form-control input-identificacao" value="${escaparHTML(amostra.identificacao)}" placeholder="Identificação #${indice + 1}"></td>
+            <td><select class="form-select select-coronavirus">
+                <option value="">Selecione...</option>
+                <option value="positivo" ${amostra.coronavirusBovino === 'positivo' ? 'selected' : ''}>Positivo</option>
+                <option value="negativo" ${amostra.coronavirusBovino === 'negativo' ? 'selected' : ''}>Negativo</option>
+            </select></td>
+            <td><select class="form-select select-rotavirus">
+                <option value="">Selecione...</option>
+                <option value="positivo" ${amostra.rotavirusBovino === 'positivo' ? 'selected' : ''}>Positivo</option>
+                <option value="negativo" ${amostra.rotavirusBovino === 'negativo' ? 'selected' : ''}>Negativo</option>
+            </select></td>
+            <td><button type="button" class="btn btn-outline-danger btn-sm" data-remover-amostra aria-label="Remover amostra"><i class="bi bi-trash"></i></button></td>
+        </tr>`;
 
     modal.innerHTML = `
         <div class="modal-resultados-content" style="max-width: 95%; max-height: 90vh; overflow-y: auto;">
-            <h3 class="text-success mb-3"><i class="bi bi-clipboard-data me-2"></i>Registrar Resultados - ${tarefa.tipo} - ${tarefa.subTipo}</h3>
+            <h3 class="text-success mb-3"><i class="bi bi-clipboard-data me-2"></i>Registrar Resultados - ${escaparHTML(tarefa.tipo)} - ${escaparHTML(tarefa.subTipo)}</h3>
             <div class="alert alert-light border-start border-success border-4">
                 <div class="row">
-                    <div class="col-md-6"><strong><i class="bi bi-upc me-2"></i>ID:</strong> ${tarefa.id}</div>
-                    <div class="col-md-6"><strong><i class="bi bi-123 me-2"></i>Quantidade:</strong> ${tarefa.quantidade}</div>
+                    <div class="col-md-6"><strong><i class="bi bi-upc me-2"></i>ID:</strong> ${escaparHTML(tarefa.id)}</div>
+                    <div class="col-md-6"><strong><i class="bi bi-123 me-2"></i>Amostras:</strong> <span data-quantidade-amostras>${quantidadeInicial}</span></div>
                 </div>
             </div>
-            
-            <!-- Tabela para E. coli -->
-            <div class="mb-3">
-                <h6 class="text-primary mb-2"><i class="bi bi-virus me-2"></i>E. coli</h6>
-                <div class="table-responsive">
-                    <table class="tabela-resultados table table-hover table-sm">
-                        <thead class="table-primary">
-                            <tr>
-                                <th style="width: 60%;">Identificação da amostra</th>
-                                <th style="width: 40%;">Resultado - E. coli</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            ${amostras.map((amostra, index) => `
-                                <tr>
-                                    <td>
-                                        <input type="text"
-                                               class="form-control form-control-sm input-identificacao"
-                                               data-index="${index}"
-                                               value="${amostra.identificacao}"
-                                               placeholder="Identificação #${amostra.id}">
-                                    </td>
-                                    <td>
-                                        <select class="form-select form-select-sm select-ecoli" data-index="${index}">
-                                            <option value="">Selecione...</option>
-                                            <option value="positivo" ${amostra.ecoli === "positivo" ? "selected" : ""}>Positivo</option>
-                                            <option value="negativo" ${amostra.ecoli === "negativo" ? "selected" : ""}>Negativo</option>
-                                        </select>
-                                    </td>
-                                </tr>
-                            `).join("")}
-                        </tbody>
-                    </table>
-                </div>
+            <div class="table-responsive">
+                <table class="tabela-resultados table table-hover table-sm">
+                    <thead class="table-primary"><tr>
+                        <th>Identificação da amostra</th>
+                        <th>Coronavírus bovino (BCoV)</th>
+                        <th>Rotavírus bovino (BRoV)</th>
+                        <th></th>
+                    </tr></thead>
+                    <tbody data-amostras>${amostras.map(linhaAmostra).join('')}</tbody>
+                </table>
             </div>
-            
-            <!-- Tabela para Salmonella -->
-            <div class="mb-3">
-                <h6 class="text-info mb-2"><i class="bi bi-virus2 me-2"></i>Salmonella</h6>
-                <div class="table-responsive">
-                    <table class="tabela-resultados table table-hover table-sm">
-                        <thead class="table-info">
-                            <tr>
-                                <th style="width: 60%;">Identificação da amostra</th>
-                                <th style="width: 40%;">Resultado - Salmonella</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            ${amostras.map((amostra, index) => `
-                                <tr>
-                                    <td>
-                                        <span class="form-control-plaintext small">${amostra.identificacao || `Amostra #${amostra.id}`}</span>
-                                    </td>
-                                    <td>
-                                        <select class="form-select form-select-sm select-salmonella" data-index="${index}">
-                                            <option value="">Selecione...</option>
-                                            <option value="positivo" ${amostra.salmonella === "positivo" ? "selected" : ""}>Positivo</option>
-                                            <option value="negativo" ${amostra.salmonella === "negativo" ? "selected" : ""}>Negativo</option>
-                                        </select>
-                                    </td>
-                                </tr>
-                            `).join("")}
-                        </tbody>
-                    </table>
-                </div>
+            <div class="d-flex justify-content-between align-items-center gap-2">
+                <button type="button" class="btn btn-outline-primary rounded-pill px-3" data-adicionar-amostra>
+                    <i class="bi bi-plus-lg me-1"></i>Adicionar amostra
+                </button>
+                <span class="text-danger small" data-erro-amostra role="alert" hidden></span>
             </div>
-            
-            <!-- Tabela para Coronavírus Bovino -->
-            <div class="mb-3">
-                <h6 class="text-warning mb-2"><i class="bi bi-virus me-2"></i>Coronavírus Bovino</h6>
-                <div class="table-responsive">
-                    <table class="tabela-resultados table table-hover table-sm">
-                        <thead class="table-warning">
-                            <tr>
-                                <th style="width: 60%;">Identificação da amostra</th>
-                                <th style="width: 40%;">Resultado - BCoV</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            ${amostras.map((amostra, index) => `
-                                <tr>
-                                    <td>
-                                        <span class="form-control-plaintext small">${amostra.identificacao || `Amostra #${amostra.id}`}</span>
-                                    </td>
-                                    <td>
-                                        <select class="form-select form-select-sm select-coronavirus" data-index="${index}">
-                                            <option value="">Selecione...</option>
-                                            <option value="positivo" ${amostra.coronavirusBovino === "positivo" ? "selected" : ""}>Positivo</option>
-                                            <option value="negativo" ${amostra.coronavirusBovino === "negativo" ? "selected" : ""}>Negativo</option>
-                                        </select>
-                                    </td>
-                                </tr>
-                            `).join("")}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-            
-            <!-- Tabela para Rotavírus Bovino -->
-            <div class="mb-3">
-                <h6 class="text-danger mb-2"><i class="bi bi-virus2 me-2"></i>Rotavírus Bovino</h6>
-                <div class="table-responsive">
-                    <table class="tabela-resultados table table-hover table-sm">
-                        <thead class="table-danger">
-                            <tr>
-                                <th style="width: 60%;">Identificação da amostra</th>
-                                <th style="width: 40%;">Resultado - BRoV</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            ${amostras.map((amostra, index) => `
-                                <tr>
-                                    <td>
-                                        <span class="form-control-plaintext small">${amostra.identificacao || `Amostra #${amostra.id}`}</span>
-                                    </td>
-                                    <td>
-                                        <select class="form-select form-select-sm select-rotavirus" data-index="${index}">
-                                            <option value="">Selecione...</option>
-                                            <option value="positivo" ${amostra.rotavirusBovino === "positivo" ? "selected" : ""}>Positivo</option>
-                                            <option value="negativo" ${amostra.rotavirusBovino === "negativo" ? "selected" : ""}>Negativo</option>
-                                        </select>
-                                    </td>
-                                </tr>
-                            `).join("")}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-            
-            <!-- Tabela para Cryptosporidium parvum -->
-            <div class="mb-4">
-                <h6 class="text-secondary mb-2"><i class="bi bi-virus me-2"></i>Cryptosporidium parvum</h6>
-                <div class="table-responsive">
-                    <table class="tabela-resultados table table-hover table-sm">
-                        <thead class="table-secondary">
-                            <tr>
-                                <th style="width: 60%;">Identificação da amostra</th>
-                                <th style="width: 40%;">Resultado - C. parvum</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            ${amostras.map((amostra, index) => `
-                                <tr>
-                                    <td>
-                                        <span class="form-control-plaintext small">${amostra.identificacao || `Amostra #${amostra.id}`}</span>
-                                    </td>
-                                    <td>
-                                        <select class="form-select form-select-sm select-cryptosporidium" data-index="${index}">
-                                            <option value="">Selecione...</option>
-                                            <option value="positivo" ${amostra.cryptosporidium === "positivo" ? "selected" : ""}>Positivo</option>
-                                            <option value="negativo" ${amostra.cryptosporidium === "negativo" ? "selected" : ""}>Negativo</option>
-                                        </select>
-                                    </td>
-                                </tr>
-                            `).join("")}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-            
             <div class="mt-4 d-flex justify-content-end gap-3">
-                <button id="cancelar-resultados" class="btn btn-danger rounded-pill px-4">
-                    <i class="bi bi-x-circle me-1"></i>Cancelar
-                </button>
-                <button id="salvar-resultados" class="btn btn-success rounded-pill px-4">
-                    <i class="bi bi-save me-1"></i>Salvar Resultados
-                </button>
+                <button id="cancelar-resultados" class="btn btn-danger rounded-pill px-4"><i class="bi bi-x-circle me-1"></i>Cancelar</button>
+                <button id="salvar-resultados" class="btn btn-success rounded-pill px-4"><i class="bi bi-save me-1"></i>Salvar Resultados</button>
             </div>
-            
-            <button id="fechar-modal-resultados"
-                class="btn btn-sm btn-outline-danger position-absolute top-0 end-0 m-3 rounded-circle"
-                style="width: 32px; height: 32px; display: flex; align-items: center; justify-content: center;">
+            <button id="fechar-modal-resultados" class="btn btn-sm btn-outline-danger position-absolute top-0 end-0 m-3 rounded-circle" aria-label="Fechar">
                 <i class="bi bi-x-lg"></i>
             </button>
-        </div>
-    `;
-
+        </div>`;
     document.body.appendChild(modal);
 
-    // Fechar modal
     const fecharModal = () => {
-        if (document.body.contains(modal)) {
-            document.body.removeChild(modal);
-        }
-        document.removeEventListener("keydown", handleKeyDown);
+        modal.remove();
+        document.removeEventListener('keydown', handleKeyDown);
     };
+    const handleKeyDown = evento => { if (evento.key === 'Escape') fecharModal(); };
+    modal.querySelector('#fechar-modal-resultados').onclick = fecharModal;
+    modal.querySelector('#cancelar-resultados').onclick = fecharModal;
+    modal.onclick = evento => { if (evento.target === modal) fecharModal(); };
+    document.addEventListener('keydown', handleKeyDown);
 
-    modal.querySelector("#fechar-modal-resultados").onclick = fecharModal;
-    modal.querySelector("#cancelar-resultados").onclick = fecharModal;
-
-    // Sincronizar identificação entre as tabelas
-    const inputsIdentificacao = modal.querySelectorAll(".input-identificacao");
-    inputsIdentificacao.forEach((input, index) => {
-        input.addEventListener('input', function() {
-            const identificacao = this.value;
-            // Atualizar o texto nas outras tabelas (Multiplex Diarreia tem 5 tabelas: E.coli, Salmonella, Coronavírus, Rotavírus, Cryptosporidium)
-            const spans = modal.querySelectorAll('.form-control-plaintext');
-            // Para 5 tabelas: spans estão agrupados por 4 (segunda, terceira, quarta e quinta tabela de cada amostra)
-            const spansParaEstaAmostra = [
-                index + tarefa.quantidade * 0, // Salmonella (segunda tabela)  
-                index + tarefa.quantidade * 1, // Coronavírus (terceira tabela)
-                index + tarefa.quantidade * 2, // Rotavírus (quarta tabela)
-                index + tarefa.quantidade * 3  // Cryptosporidium (quinta tabela)
-            ];
-            
-            spansParaEstaAmostra.forEach(spanIndex => {
-                if (spans[spanIndex]) {
-                    spans[spanIndex].textContent = identificacao || `Amostra #${index + 1}`;
-                }
-            });
-        });
+    const corpoAmostras = modal.querySelector('[data-amostras]');
+    const erroAmostra = modal.querySelector('[data-erro-amostra]');
+    const atualizarQuantidade = () => {
+        modal.querySelector('[data-quantidade-amostras]').textContent =
+            String(corpoAmostras.querySelectorAll('[data-amostra-row]').length);
+    };
+    modal.querySelector('[data-adicionar-amostra]').addEventListener('click', () => {
+        const indice = corpoAmostras.querySelectorAll('[data-amostra-row]').length;
+        if (indice >= 999) {
+            erroAmostra.textContent = 'O limite é de 999 amostras por tarefa.';
+            erroAmostra.hidden = false;
+            return;
+        }
+        corpoAmostras.insertAdjacentHTML('beforeend', linhaAmostra({
+            identificacao: '', coronavirusBovino: '', rotavirusBovino: ''
+        }, indice));
+        atualizarQuantidade();
+        corpoAmostras.lastElementChild.querySelector('.input-identificacao')?.focus();
     });
+    corpoAmostras.addEventListener('click', evento => {
+        const botao = evento.target.closest('[data-remover-amostra]');
+        if (!botao) return;
+        if (corpoAmostras.querySelectorAll('[data-amostra-row]').length === 1) {
+            erroAmostra.textContent = 'Mantenha pelo menos uma amostra.';
+            erroAmostra.hidden = false;
+            return;
+        }
+        botao.closest('[data-amostra-row]').remove();
+        atualizarQuantidade();
+    });
+    corpoAmostras.addEventListener('input', () => { erroAmostra.hidden = true; });
+    corpoAmostras.addEventListener('change', () => { erroAmostra.hidden = true; });
 
-    modal.querySelector("#salvar-resultados").onclick = async () => {
+    modal.querySelector('#salvar-resultados').onclick = async () => {
+        const amostrasAtualizadas = [...corpoAmostras.querySelectorAll('[data-amostra-row]')].map((linha, indice) => ({
+            id: indice + 1,
+            identificacao: linha.querySelector('.input-identificacao').value.trim(),
+            coronavirusBovino: linha.querySelector('.select-coronavirus').value,
+            rotavirusBovino: linha.querySelector('.select-rotavirus').value
+        }));
+        const incompleta = amostrasAtualizadas.findIndex(amostra =>
+            !amostra.identificacao || !['positivo', 'negativo'].includes(amostra.coronavirusBovino) ||
+            !['positivo', 'negativo'].includes(amostra.rotavirusBovino));
+        if (incompleta !== -1) {
+            erroAmostra.textContent = 'Preencha a identificação e os resultados de Coronavírus e Rotavírus para cada amostra.';
+            erroAmostra.hidden = false;
+            const linha = corpoAmostras.querySelectorAll('[data-amostra-row]')[incompleta];
+            const campo = !amostrasAtualizadas[incompleta].identificacao
+                ? '.input-identificacao'
+                : !amostrasAtualizadas[incompleta].coronavirusBovino
+                    ? '.select-coronavirus' : '.select-rotavirus';
+            linha.querySelector(campo).focus();
+            return;
+        }
+        const identificacoes = amostrasAtualizadas.map(amostra => amostra.identificacao.toLocaleLowerCase('pt-BR'));
+        if (new Set(identificacoes).size !== identificacoes.length) {
+            erroAmostra.textContent = 'Cada amostra precisa ter uma identificação única.';
+            erroAmostra.hidden = false;
+            return;
+        }
+
         try {
             mostrarLoading();
-            const amostrasAtualizadas = [];
-            const identificacoes = modal.querySelectorAll(".input-identificacao");
-            const resultadosEcoli = modal.querySelectorAll(".select-ecoli");
-            const resultadosSalmonella = modal.querySelectorAll(".select-salmonella");
-            const resultadosCorona = modal.querySelectorAll(".select-coronavirus");
-            const resultadosRota = modal.querySelectorAll(".select-rotavirus");
-            const resultadosCrypto = modal.querySelectorAll(".select-cryptosporidium");
-
-            for (let i = 0; i < tarefa.quantidade; i++) {
-                amostrasAtualizadas.push({
-                    id: i + 1,
-                    identificacao: identificacoes[i].value.trim(),
-                    ecoli: resultadosEcoli[i].value,
-                    salmonella: resultadosSalmonella[i].value,
-                    coronavirusBovino: resultadosCorona[i].value,
-                    rotavirusBovino: resultadosRota[i].value,
-                    cryptosporidium: resultadosCrypto[i].value
-                });
-            }
-
             await salvarResultadoAuditado(tarefaRef, {
-                resultados: {
-                    amostras: amostrasAtualizadas,
-                    dataRegistro: Timestamp.now()
-                },
-                status: "resultados-registrados",
+                quantidade: amostrasAtualizadas.length,
+                identificacoesAmostras: amostrasAtualizadas.map(amostra => amostra.identificacao),
+                resultados: { amostras: amostrasAtualizadas, dataRegistro: Timestamp.now() },
+                status: 'resultados-registrados',
                 atualizadoEm: Timestamp.now()
             });
-
             fecharModal();
-            mostrarFeedback("Resultados salvos com sucesso!", "success");
+            mostrarFeedback('Resultados salvos com sucesso!', 'success');
         } catch (error) {
-            console.error("Erro ao salvar resultados:", error);
-            mostrarFeedback(`Erro: ${error.message}`, "error");
+            console.error('Erro ao salvar resultados:', error);
+            mostrarFeedback(`Erro: ${error.message}`, 'error');
         } finally {
             esconderLoading();
         }
     };
-
-    // Fechar modal ao clicar fora
-    modal.onclick = (e) => {
-        if (e.target === modal) fecharModal();
-    };
-
-    // Fechar com ESC
-    const handleKeyDown = (e) => {
-        if (e.key === "Escape") fecharModal();
-    };
-    document.addEventListener("keydown", handleKeyDown);
 }
 
 // Função para Multiplex Doença Respiratória Bovina

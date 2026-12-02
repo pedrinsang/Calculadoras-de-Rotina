@@ -154,7 +154,11 @@ test('resultados de todos os tipos de exame retornam à ficha vinculada pelo ide
       exameFicha: exame.id,
       resultados: alvo.tipo === 'SN'
         ? { negativas: 'A-1', titulo4: 'A-2' }
-        : { amostras: [{ identificacao: 'A-1', resultado: 'positivo' }] }
+        : {
+          amostras: [exame.id === 'painel_dnb'
+            ? { identificacao: 'A-1', coronavirusBovino: 'positivo', rotavirusBovino: 'positivo' }
+            : { identificacao: 'A-1', resultado: 'positivo' }]
+        }
     };
     const resultado = resultadosDoMural(dadosFicha, [tarefa]);
 
@@ -166,7 +170,8 @@ test('resultados de todos os tipos de exame retornam à ficha vinculada pelo ide
       assert.equal(resultado.resultados[exame.id]?.resultado, '', exame.id);
     } else {
       assert.equal(resultado.resultados[exame.id]?.resultado, 'Positivo', exame.id);
-      assert.equal(resultado.resultados[exame.id]?.amostras[0]?.nome, 'A-1', exame.id);
+      assert.equal(resultado.resultados[exame.id]?.amostras[0]?.nome,
+        exame.id === 'painel_dnb' ? 'A-1 – Coronavírus bovino' : 'A-1', exame.id);
       assert.equal(resultado.resultados[exame.id]?.amostras[0]?.resultado, 'Positivo', exame.id);
       assert.equal(resultado.resultados[exame.id]?.amostras[0]?.identificacao, 'A-1', exame.id);
     }
@@ -179,6 +184,7 @@ test('resultados de painéis multiplex preservam todos os agentes preenchidos', 
       coronavirusBovino: 'positivo', brsv: 'negativo', bohv: 'positivo', bvdv: 'negativo', bpiv3: 'positivo'
     }, ['Coronavírus bovino', 'BRSV', 'BoHV', 'BVDV', 'BPIV-3']],
     ['painel_dnb', {
+      ecoli: 'positivo', salmonella: 'negativo', cryptosporidium: 'positivo',
       coronavirusBovino: 'negativo', rotavirusBovino: 'positivo'
     }, ['Coronavírus bovino', 'Rotavírus bovino']],
     ['rtpcr_encefalites_equinas', {
@@ -200,9 +206,21 @@ test('resultados de painéis multiplex preservam todos os agentes preenchidos', 
 
     assert.equal(resultado.amostras.length, rótulos.length, id);
     assert.deepEqual(resultado.amostras.map(amostra => amostra.nome), rótulos.map(rotulo => `A-1 – ${rotulo}`), id);
+    if (id === 'painel_dnb') {
+      assert.deepEqual(resultado.amostrasEditaveis.map(amostra => amostra.campo),
+        ['coronavirusBovino', 'rotavirusBovino']);
+    }
+    const camposIncluidos = id === 'painel_dnb'
+      ? ['coronavirusBovino', 'rotavirusBovino']
+      : Object.keys(campos);
     assert.equal(resultado.amostras.filter(amostra => amostra.resultado === 'Positivo').length,
-      Object.values(campos).filter(valor => valor === 'positivo').length, id);
+      camposIncluidos.filter(campo => campos[campo] === 'positivo').length, id);
   }
+
+  assert.deepEqual(amostrasEditaveisDoMural({
+    subTipo: 'Multiplex Diarreia Neonatal Bovina',
+    resultados: { amostras: [{ identificacao: 'A-1', ecoli: 'positivo', salmonella: 'negativo', cryptosporidium: 'positivo' }] }
+  }), []);
 });
 
 test('resultados multiplex de PCR distribuem BVDV e BoHV-1 aos alvos personalizados', () => {
