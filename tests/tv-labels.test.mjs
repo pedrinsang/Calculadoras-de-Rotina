@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ehPCR, exameRaivaImunofluorescencia, nomeExame, nomesExame } from '../assets/js/utils/rotulosExameTV.js';
+import {
+  ehPCR, exameRaivaImunofluorescencia, identificacoesAmostrasTV,
+  nomeExame, nomesExame, ordenarGruposPorChegada
+} from '../assets/js/utils/rotulosExameTV.js';
 
 test('a TV mostra o exame de soroneutralização BoHV-1/IBR com o prefixo SN', () => {
   assert.equal(nomeExame({
@@ -31,4 +34,29 @@ test('rótulos de PCR e imunofluorescência de raiva preservam o comportamento a
   assert.equal(nomeExame({ tipo: 'MOLECULAR', subTipo: 'PCR', alvo: 'BVDV' }), 'MOLECULAR — PCR — BVDV');
   assert.equal(exameRaivaImunofluorescencia({ tipo: 'RAIVA', exameFicha: 'raiva_imunofluorescencia' }), true);
   assert.equal(nomeExame({ tipo: 'RAIVA', exameFicha: 'raiva_imunofluorescencia' }), 'IFA- RAIVA');
+});
+
+test('a TV lista as amostras da ficha sem duplicar tarefas do mesmo protocolo', () => {
+  assert.deepEqual(identificacoesAmostrasTV({
+    identificacoesAmostras: ['SV-1', 'SV-2'],
+    observacoes: 'Amostras: antiga'
+  }), ['SV-1', 'SV-2']);
+  assert.deepEqual(identificacoesAmostrasTV({
+    observacoes: 'Observação\nAmostras: SV-1, SV-2; SV-3'
+  }), ['SV-1', 'SV-2', 'SV-3']);
+  assert.deepEqual(identificacoesAmostrasTV({
+    identificacoesAmostras: ['SV-1', 'SV-1', 'SV-2']
+  }), ['SV-1', 'SV-2']);
+});
+
+test('a TV ordena os protocolos por chegada, deixando os sem data por último', () => {
+  const grupos = [
+    { protocolo: 'SV 12/26', chegada: new Date('2026-12-02T10:00:00') },
+    { protocolo: 'SV 10/26', chegada: new Date('2026-12-01T10:00:00') },
+    { protocolo: 'SV 11/26', chegada: null }
+  ];
+
+  assert.deepEqual(ordenarGruposPorChegada(grupos).map(grupo => grupo.protocolo), [
+    'SV 10/26', 'SV 12/26', 'SV 11/26'
+  ]);
 });

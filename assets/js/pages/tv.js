@@ -3,7 +3,10 @@
 import { collection, query, where, onSnapshot, Timestamp } from "https://www.gstatic.com/firebasejs/11.4.0/firebase-firestore.js";
 import { db } from "../firebase.js";
 import { observarFichas, STATUS } from "../utils/svFichasDB.js";
-import { ehPCR, exameRaivaImunofluorescencia, nomeExame, nomesExame } from "../utils/rotulosExameTV.js";
+import {
+  ehPCR, exameRaivaImunofluorescencia, identificacoesAmostrasTV,
+  nomeExame, nomesExame, ordenarGruposPorChegada
+} from "../utils/rotulosExameTV.js";
 
 const LINHAS = 7;
 const EMITIDOS = 4;
@@ -63,15 +66,24 @@ function agruparPorProtocolo(lista) {
   const grupos = new Map();
   lista.forEach(({ t, prazo }, indice) => {
     const protocolo = String(t.fichaSV || t.id || `__sem-protocolo-${indice}`).trim();
-    if (!grupos.has(protocolo)) grupos.set(protocolo, { tarefas: [], prazo, quantidade: 0, chegada: null });
+    if (!grupos.has(protocolo)) grupos.set(protocolo, {
+      tarefas: [], prazo, quantidade: 0, chegada: null, amostras: new Set()
+    });
     const grupo = grupos.get(protocolo);
     grupo.tarefas.push(t);
     if (prazo && (!grupo.prazo || prazo < grupo.prazo)) grupo.prazo = prazo;
     grupo.quantidade = Math.max(grupo.quantidade, Number(t.quantidade) || 0);
     const chegada = paraData(t.dataRecebimento) || paraData(t.criadoEm);
     if (chegada && (!grupo.chegada || chegada < grupo.chegada)) grupo.chegada = chegada;
+    identificacoesAmostrasTV(t).forEach(amostra => grupo.amostras.add(amostra));
   });
-  return [...grupos.entries()].map(([protocolo, grupo]) => ({ protocolo, ...grupo }));
+  return ordenarGruposPorChegada(
+    [...grupos.entries()].map(([protocolo, grupo]) => ({
+      ...grupo,
+      protocolo,
+      amostras: [...grupo.amostras]
+    }))
+  );
 }
 
 function emitidosRecentes() {
@@ -147,7 +159,7 @@ function desenharLista(lista) {
     return;
   }
   const hoje = dia0(new Date());
-  let h = linhas.map(({ protocolo, tarefas, prazo, quantidade, chegada }) => {
+  let h = linhas.map(({ protocolo, tarefas, prazo, quantidade, chegada, amostras }) => {
     const n = prazo ? Math.round((dia0(prazo) - hoje) / 864e5) : 99;
     const urg = n < 0 ? 'atrasada' : n === 0 ? 'hoje' : n <= 2 ? 'breve' : '';
     const exames = new Map();
@@ -162,7 +174,9 @@ function desenharLista(lista) {
       <span class="tv-prot">${esc(protocolo || '—')}</span>
       <span class="tv-exame">${[...exames.values()].map(e => `<span class="tv-exame-item${e.pcr ? ' tv-exame-item--pcr' : ''}" style="--cor:${e.cor}"><b>${esc(e.nome)}</b><small>${esc(e.estado)}</small></span>`).join('')}</span>
       <span class="tv-chegada">${chegada ? dd(chegada) : '—'}</span>
-      <span class="tv-qtd">${quantidade || '–'}</span>
+      <span class="tv-qtd">${quantidade || '–'}${amostras.length
+        ? `<small class="tv-amostras" title="${esc(amostras.join(', '))}">${esc(amostras.join(', '))}</small>`
+        : ''}</span>
       ${prazoHtml(prazo, tarefas[0] || {})}
     </li>`;
   }).join('');

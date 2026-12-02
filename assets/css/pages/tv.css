@@ -44,7 +44,8 @@ body.tv {
 .tv-exame-item--pcr b,
 .tv-exame-item--pcr small { white-space: normal; overflow: visible; text-overflow: clip; }
 .tv-exame-item--pcr b { overflow-wrap: break-word; }
-.tv-qtd { font: 700 calc(1.86rem * var(--escala-linha)) var(--font-numeros); text-align: right; }
+.tv-qtd { min-width: 0; font: 700 calc(1.86rem * var(--escala-linha)) var(--font-numeros); text-align: right; }
+.tv-amostras { display: block; overflow: hidden; color: var(--ts); font: 500 calc(0.82rem * var(--escala-linha)) var(--font-texto); line-height: 1.15; text-overflow: ellipsis; white-space: nowrap; }
 .tv-chegada { color: var(--ts); font: 500 calc(1.05rem * var(--escala-linha)) var(--font-numeros); text-align: center; white-space: nowrap; }
 .tv-prazo { justify-self: end; text-align: right; font-weight: 700; font-size: calc(1.48rem * var(--escala-linha)); line-height: 1.15; }
 .tv-prazo small { display: block; font-weight: 400; color: var(--ts); font-size: calc(1rem * var(--escala-linha)); }

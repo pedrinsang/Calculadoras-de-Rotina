@@ -120,6 +120,7 @@ function dadosBaseTarefa(ficha) {
     const am = ficha.amostras || {};
     return {
         quantidade: Math.max(ids.length, 1),
+        identificacoesAmostras: ids,
         proprietario: {
             nome: ficha.proprietario?.nome || '',
             municipio: ficha.proprietario?.cidade || '',

@@ -304,6 +304,7 @@ test('um caso com vários exames gera tarefas separadas e não duplica ao sincro
   assert.ok(tarefas.every(tarefa =>
     tarefa.fichaSV === dadosFicha.protocolo &&
     tarefa.quantidade === 2 &&
+    tarefa.identificacoesAmostras.join(', ') === 'A-1, A-2' &&
     tarefa.observacoes.includes('Amostras: A-1, A-2')
   ));
   assert.deepEqual(new Set(tarefas.map(tarefa => tarefa.tipo)), new Set([

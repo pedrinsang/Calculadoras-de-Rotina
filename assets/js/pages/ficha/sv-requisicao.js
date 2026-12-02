@@ -14,6 +14,21 @@ const protocoloEdicao = params.get('id');
 let fichaAtual = {};
 let usuario = null;
 
+function configurarEtapas() {
+    const etapas = [
+        [$('link-laudo'), 'sv-laudo.html'],
+        [$('link-visualizar'), 'sv-visualizar.html']
+    ];
+    etapas.forEach(([link, pagina]) => {
+        if (protocoloEdicao) {
+            link.href = `${pagina}?id=${encodeURIComponent(protocoloEdicao)}`;
+            link.removeAttribute('aria-disabled');
+        } else {
+            link.addEventListener('click', evento => evento.preventDefault());
+        }
+    });
+}
+
 function formatarCPF(v) {
     const d = v.replace(/\D/g, '').slice(0, 11);
     return d.replace(/^(\d{3})(\d)/, '$1.$2').replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3').replace(/\.(\d{3})(\d{1,2})$/, '.$1-$2');
@@ -222,5 +237,6 @@ document.addEventListener('exames-alterados', () => {
 });
 
 $('form-requisicao').addEventListener('submit', salvar);
+configurarEtapas();
 
 exigirLogin(iniciar);

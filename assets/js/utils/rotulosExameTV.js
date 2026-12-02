@@ -48,3 +48,23 @@ export function nomesExame(tarefa) {
   if (`${tarefa.tipo || ''} ${tarefa.subTipo || ''}`.toUpperCase().includes('PCR')) return ['PCR BVDV', 'PCR BoHV-1'];
   return [nomeExame(tarefa)];
 }
+
+export function identificacoesAmostrasTV(tarefa) {
+  const explicitas = Array.isArray(tarefa.identificacoesAmostras)
+    ? tarefa.identificacoesAmostras
+    : [];
+  const daObservacao = String(tarefa.observacoes || '')
+    .match(/(?:^|\n)Amostras:\s*([^\n]+)/i)?.[1]
+    ?.split(/[;,]/) || [];
+  const identificacoes = explicitas.length ? explicitas : daObservacao;
+  return [...new Set(identificacoes.map(valor => String(valor || '').trim()).filter(Boolean))];
+}
+
+export function ordenarGruposPorChegada(grupos) {
+  return [...grupos].sort((a, b) => {
+    const chegadaA = a.chegada instanceof Date ? a.chegada.getTime() : Infinity;
+    const chegadaB = b.chegada instanceof Date ? b.chegada.getTime() : Infinity;
+    return chegadaA - chegadaB ||
+      String(a.protocolo || '').localeCompare(String(b.protocolo || ''), 'pt-BR', { numeric: true });
+  });
+}
