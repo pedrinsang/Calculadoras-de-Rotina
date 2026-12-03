@@ -59,13 +59,19 @@ function classeRes(r) { return r === 'Positivo' ? 'res-pos' : ''; }
 // fica na sua própria linha (Positivo: Pool 3 / Negativo: Pool 1, Pool 2) — nunca misturadas.
 function linhasLaudo(f, item, r) {
     const nome = `<span class="exame-marcado">${esc(nomeExame(f, item))}</span><br><small>${esc(item.grupo.titulo)}</small>`;
+    const camposPersonalizados = item.personalizado ? [
+        item.identificacao ? `Identificação: ${item.identificacao}` : '',
+        item.observacoes || r.detalhe ? `Observações: ${item.observacoes || r.detalhe}` : ''
+    ].filter(Boolean) : [];
     const vn = item.grupo.id === 'sorologia' ? amostrasDaVN(f.vn?.[item.id]) : [];
     const amostras = vn.length ? vn : (r.amostras || []);
     if (!amostras.length) {
         const detalhesAmostras = (r.amostrasEditaveis || [])
             .filter(amostra => amostra.detalhe)
             .map(amostra => `${amostra.identificacao || 'Amostra'}${amostra.tipoAgente ? ` (${amostra.tipoAgente})` : ''}: ${amostra.detalhe}`);
-        const observacao = [r.detalhe, ...detalhesAmostras].filter(Boolean).join(' | ');
+        const observacao = item.personalizado
+            ? camposPersonalizados.join(' | ')
+            : [r.detalhe, ...detalhesAmostras].filter(Boolean).join(' | ');
         return `<tr><td>${nome}</td><td class="centro ${classeRes(r.resultado)}">${esc(r.resultado || '')}</td><td>${esc(observacao)}</td></tr>`;
     }
     const grupos = gruposPorResultado(amostras);
@@ -73,8 +79,9 @@ function linhasLaudo(f, item, r) {
         .filter(amostra => amostra.detalhe)
         .map(amostra => `${amostra.identificacao || 'Amostra'}${amostra.tipoAgente ? ` (${amostra.tipoAgente})` : ''}: ${amostra.detalhe}`);
     const obs = [
-        r.detalhe && !detalheAutomatico(r.detalhe) ? r.detalhe : '',
-        ...detalhesAmostras
+        !item.personalizado && r.detalhe && !detalheAutomatico(r.detalhe) ? r.detalhe : '',
+        ...(item.personalizado ? [] : detalhesAmostras),
+        ...camposPersonalizados
     ].filter(Boolean).join(' | ');
     const total = grupos.length + (obs ? 1 : 0);
     const linhas = grupos.map((g, n) => `<tr>${n === 0 ? `<td rowspan="${total}">${nome}</td>` : ''}
@@ -107,7 +114,9 @@ export function htmlFicha(f) {
             corpo += ` &nbsp; <span class="rotulo">nº de tratamentos:</span> ${esc(f.vacinaTratamentos ?? '')}`;
         }
         return `<tr><th class="cinza-claro">${esc(g.titulo)}</th></tr><tr><td class="itens">${corpo}</td></tr>`;
-    }).join('');
+    }).join('') + ((laudo.examesAdicionais || []).length ? `
+        <tr><th class="cinza-claro">Exames adicionais</th></tr>
+        <tr><td class="itens">${laudo.examesAdicionais.map(exame => `<span class="item-exame">( X ) ${esc(exame.exame || '')}</span>`).join(' ')}</td></tr>` : '');
 
     const virus = virusVN(f);
     const blocosVN = virus.length
@@ -485,9 +494,13 @@ async function baixarWordLegado(ficha) {
         const resultado = resultados[exame.id] || {};
         const porAmostra = exame.grupo.id === 'sorologia' ? amostrasDaVN(ficha.vn?.[exame.id]) : [];
         const grupos = gruposPorResultado(porAmostra.length ? porAmostra : (resultado.amostras || []));
-        const observacao = grupos.length
+        const observacaoResultado = grupos.length
             ? grupos.map(grupo => `${grupo.resultado}: ${grupo.amostras.join(', ')}`).join(' | ')
             : [resultado.resultado, resultado.detalhe].filter(Boolean).join(' — ');
+        const observacao = [
+            exame.personalizado && exame.identificacao ? `Identificação: ${exame.identificacao}` : '',
+            exame.personalizado ? (exame.observacoes || resultado.detalhe) : observacaoResultado
+        ].filter(Boolean).join(' | ');
         return linhaTabela([
             celula(nomeExame(ficha, exame), 4680),
             celula(resultado.resultado || '', 2340),

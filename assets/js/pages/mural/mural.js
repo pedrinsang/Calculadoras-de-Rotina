@@ -1023,6 +1023,7 @@ async function carregarTarefas(
                                     (tarefa.tipo === "MOLECULAR" && tarefa.subTipo) ||
                                     tarefa.tipo === "RAIVA" ||
                                     tarefa.tipo === "ICC" ||
+                                    tarefa.tipo === "OUTRO" ||
                                     // Compatibilidade com dados antigos
                                     tarefa.tipo === "SN IBR" || 
                                     tarefa.tipo === "SN BVDV-1" ||
@@ -1882,6 +1883,10 @@ window.registrarResultado = async (id) => {
             return;
         }
         if (tipo === "MOLECULAR" || tipo === "PCR") {
+            await registrarResultadoMolecular(id);
+            return;
+        }
+        if (tipo === "OUTRO") {
             await registrarResultadoMolecular(id);
             return;
         }

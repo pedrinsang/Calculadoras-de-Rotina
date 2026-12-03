@@ -212,6 +212,7 @@ export function todosExames() {
 }
 
 export function nomeExame(ficha, item) {
+    if (item.personalizado) return item.exame || '';
     if (item.outro) {
         const texto = (ficha?.examesOutros?.[item.id] || '').trim();
         return texto ? `${item.nome}: ${texto}` : item.nome;
@@ -224,7 +225,7 @@ export function examesMarcados(ficha) {
 }
 
 export function examesDoLaudo(ficha) {
-    return examesMarcados(ficha)
+    const catalogados = examesMarcados(ficha)
         .filter(i => i.id !== 'aborto_recepcao')
         .flatMap(item => {
             if (item.id !== 'pcr_outros') return [item];
@@ -239,6 +240,15 @@ export function examesDoLaudo(ficha) {
                 exameOriginalId: item.id
             }));
         });
+    const personalizados = (ficha?.laudo?.examesAdicionais || [])
+        .filter(item => item.id && String(item.exame || '').trim())
+        .map(item => ({
+            ...item,
+            id: `adicional_${item.id}`,
+            personalizado: true,
+            grupo: { id: 'adicional', titulo: 'Exame adicional' }
+        }));
+    return [...catalogados, ...personalizados];
 }
 
 // Vírus com tabela de vírus-neutralização = sorologias marcadas

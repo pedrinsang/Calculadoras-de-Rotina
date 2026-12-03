@@ -8,12 +8,14 @@ import {
 import { obterFicha, STATUS } from "../../utils/svFichasDB.js";
 import {
     observarTarefasDaFicha, resultadosDoMural, descreverTarefa, statusTarefa,
-    salvarFichaEIntegrarResultados
+    salvarFichaEIntegrarResultados, sincronizarTarefasDaFicha
 } from "./sv-mural.js";
 
 const $ = (id) => document.getElementById(id);
 const protocolo = new URLSearchParams(location.search).get('id');
 let ficha = null;
+let usuarioAtual = {};
+let examesEmEdicao = {};
 // Resultado por amostra/pool de cada exame (vindo do Mural ou salvo na ficha): { exame: [{ nome, resultado }] }
 let amostrasPorExame = {};
 const examesEditadosLocalmente = new Set();
@@ -41,35 +43,45 @@ function renderResumo(f) {
 function renderResultados(f) {
     const marcados = examesDoLaudo(f);
     const res = f.laudo?.resultados || {};
+    examesEmEdicao = { ...(f.exames || {}) };
     if (!marcados.length) {
         $('resultados').innerHTML = '<p class="sv-dica">Nenhum exame marcado na requisição. <a href="sv-requisicao.html?id=' + encodeURIComponent(f.protocolo) + '">Editar requisição</a></p>';
     } else {
-        $('resultados').innerHTML = marcados.map(i => {
-            const r = res[i.id] || {};
-            const linhas = i.grupo.id === 'sorologia' ? [] :
-                (r.amostrasEditaveis || (r.amostras || []).map((amostra, indice) => ({
-                    id: amostra.id || indice + 1,
-                    identificacao: amostra.identificacao || amostra.nome || '',
-                    tipoAgente: amostra.tipoAgente || '',
-                    resultado: amostra.resultado || '',
-                    detalhe: amostra.detalhe || ''
-                })));
-            return `
-            <div class="sv-resultado" data-resultado="${i.id}">
-                <div class="sv-resultado-nome"><span>${esc(nomeExame(f, i))}</span><small>${esc(i.grupo.secao ? i.grupo.secao + ' · ' : '')}${esc(i.grupo.titulo)}</small></div>
-                <select aria-label="Resultado de ${esc(nomeExame(f, i))}">
-                    ${OPCOES_RESULTADO.map(o => `<option value="${esc(o)}" ${r.resultado === o ? 'selected' : ''}>${o ? esc(o) : 'Resultado…'}</option>`).join('')}
-                </select>
-                <input type="text" placeholder="Detalhes / valor / observação" value="${esc(r.detalhe || '')}" aria-label="Detalhes de ${esc(nomeExame(f, i))}">
-                <div class="sv-resultado-amostras" hidden></div>
-                <div class="sv-resultado-edicao" ${linhas.length ? '' : 'hidden'}>${linhas.map(linhaAmostraEditavel).join('')}</div>
-            </div>`;
-        }).join('');
+        $('resultados').innerHTML = marcados.map(i => linhaResultado(f, i, res[i.id] || {})).join('');
     }
     amostrasPorExame = Object.fromEntries(Object.entries(res).filter(([, r]) => r.amostras?.length).map(([k, r]) => [k, r.amostras]));
     const temAborto = marcados.some(i => i.grupo.secao);
     $('campo-aborto-resultado').hidden = !temAborto && !f.laudo?.abortoTesteResultado;
     $('aborto-teste-resultado').value = f.laudo?.abortoTesteResultado || '';
+}
+
+function linhaResultado(f, item, resultado) {
+    const nome = nomeExame(f, item);
+    const adicional = item.personalizado;
+    const linhas = adicional || item.grupo.id === 'sorologia' ? [] :
+        (resultado.amostrasEditaveis || (resultado.amostras || []).map((amostra, indice) => ({
+            id: amostra.id || indice + 1,
+            identificacao: amostra.identificacao || amostra.nome || '',
+            tipoAgente: amostra.tipoAgente || '',
+            resultado: amostra.resultado || '',
+            detalhe: amostra.detalhe || ''
+        })));
+    const originalId = item.exameOriginalId || item.id;
+    return `
+        <div class="sv-resultado ${adicional ? 'sv-resultado-adicional' : ''}" data-resultado="${esc(item.id)}"
+            data-exame-original="${esc(originalId)}" ${adicional ? `data-adicional-id="${esc(item.id.replace(/^adicional_/, ''))}"` : ''}>
+            <div class="sv-resultado-nome">
+                ${adicional ? `<label>Exame<input type="text" data-adicional-exame value="${esc(item.exame || '')}" required></label>
+                    <label>Identificação<input type="text" data-adicional-identificacao value="${esc(item.identificacao || '')}"></label>` : `<span>${esc(nome)}</span><small>${esc(item.grupo.secao ? item.grupo.secao + ' · ' : '')}${esc(item.grupo.titulo)}</small>`}
+                <button type="button" class="sv-btn-icone sv-excluir-exame" data-excluir-exame aria-label="Excluir exame ${esc(nome)}" title="Excluir exame"><i class="bi bi-x-lg"></i></button>
+            </div>
+            <select aria-label="Resultado de ${esc(nome)}">
+                ${OPCOES_RESULTADO.map(o => `<option value="${esc(o)}" ${resultado.resultado === o ? 'selected' : ''}>${o ? esc(o) : 'Resultado…'}</option>`).join('')}
+            </select>
+            <input type="text" placeholder="${adicional ? 'Observações' : 'Detalhes / valor / observação'}" value="${esc(adicional ? (item.observacoes || resultado.detalhe || '') : (resultado.detalhe || ''))}" aria-label="${adicional ? 'Observações' : 'Detalhes'} de ${esc(nome)}">
+            <div class="sv-resultado-amostras" hidden></div>
+            <div class="sv-resultado-edicao" ${linhas.length ? '' : 'hidden'}>${linhas.map(linhaAmostraEditavel).join('')}</div>
+        </div>`;
 }
 
 function linhaAmostraEditavel(amostra, indice) {
@@ -98,7 +110,14 @@ function coletarLaudo() {
     document.querySelectorAll('[data-resultado]').forEach(el => {
         const amostras = amostrasDoExame(el.dataset.resultado);
         const areaEdicao = el.querySelector('.sv-resultado-edicao');
-        const amostrasEditaveis = [...areaEdicao.querySelectorAll('[data-amostra-editavel]')].map(linha => ({
+        const exameAdicional = el.querySelector('[data-adicional-exame]');
+        const amostrasEditaveis = exameAdicional ? [{
+            id: 1,
+            tipoAgente: exameAdicional.value.trim(),
+            identificacao: el.querySelector('[data-adicional-identificacao]').value.trim(),
+            resultado: el.querySelector(':scope > select').value,
+            detalhe: el.querySelector(':scope > input').value.trim()
+        }] : [...areaEdicao.querySelectorAll('[data-amostra-editavel]')].map(linha => ({
             id: Number(linha.dataset.id) || 1,
             campo: linha.dataset.campo || '',
             tipoAgente: linha.dataset.tipoAgente || '',
@@ -108,7 +127,7 @@ function coletarLaudo() {
         }));
         resultados[el.dataset.resultado] = {
             resultado: el.querySelector('select').value,
-            detalhe: el.querySelector('input').value.trim(),
+            detalhe: el.querySelector(':scope > input').value.trim(),
             ...(amostras.length ? { amostras } : {}),
             ...(amostrasEditaveis.length || areaEdicao.dataset.editavel === 'true'
                 ? { amostrasEditaveis } : {})
@@ -116,6 +135,13 @@ function coletarLaudo() {
     });
     return {
         resultados,
+        examesAdicionais: [...document.querySelectorAll('[data-adicional-id]')].map(el => ({
+            id: el.dataset.adicionalId,
+            exame: el.querySelector('[data-adicional-exame]').value.trim(),
+            identificacao: el.querySelector('[data-adicional-identificacao]').value.trim(),
+            observacoes: el.querySelector(':scope > input').value.trim()
+        })).filter(item => item.exame),
+        exames: { ...examesEmEdicao },
         abortoTesteResultado: $('aborto-teste-resultado').value.trim(),
         conclusao: $('conclusao').value.trim(),
         dataEmissao: $('data-emissao').value,
@@ -124,7 +150,16 @@ function coletarLaudo() {
 }
 
 async function salvar(emitir) {
+    const exameSemNome = [...document.querySelectorAll('[data-adicional-exame]')]
+        .find(input => !input.value.trim());
+    if (exameSemNome) {
+        exameSemNome.focus();
+        mostrarAviso('Informe o nome de cada exame adicional.', 'erro');
+        return;
+    }
     const laudo = coletarLaudo();
+    const exames = laudo.exames;
+    delete laudo.exames;
     if (emitir) {
         if (!laudo.conclusao) {
             $('conclusao').focus();
@@ -139,11 +174,13 @@ async function salvar(emitir) {
         const status = emitir ? STATUS.LAUDO_EMITIDO : (ficha.status || STATUS.AGUARDANDO);
         ficha = await salvarFichaEIntegrarResultados(protocolo, {
             laudo,
+            exames,
             vn: coletarVNForm($('vn')),
             cobranca: coletarCobrancaForm($('cobranca')),
             status,
             ...(emitir ? { envioLaudo: { enviado: false } } : {})
         });
+        await sincronizarTarefasDaFicha(ficha, { uid: usuarioAtual?.uid });
         examesEditadosLocalmente.clear();
         if (emitir) {
             location.href = `sv-visualizar.html?id=${encodeURIComponent(protocolo)}`;
@@ -160,6 +197,7 @@ async function salvar(emitir) {
 }
 
 async function iniciar(usuario) {
+    usuarioAtual = usuario || {};
     ficha = protocolo ? await obterFicha(protocolo) : null;
     if (!ficha) {
         $('carregando').innerHTML = 'Ficha não encontrada. <a href="sv-fichas.html">Buscar ficha</a>';
@@ -194,6 +232,39 @@ async function iniciar(usuario) {
 
     $('resultados').addEventListener('input', marcarExameEditado);
     $('resultados').addEventListener('change', marcarExameEditado);
+    $('btn-adicionar-exame').addEventListener('click', () => {
+        $('form-exame-adicional').hidden = !$('form-exame-adicional').hidden;
+        if (!$('form-exame-adicional').hidden) $('novo-exame').focus();
+    });
+    $('btn-confirmar-exame').addEventListener('click', () => {
+        const exame = $('novo-exame').value.trim();
+        if (!exame) return $('novo-exame').focus();
+        const id = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        const item = {
+            id: `adicional_${id}`,
+            exame,
+            identificacao: $('novo-exame-identificacao').value.trim(),
+            observacoes: $('novo-exame-observacoes').value.trim(),
+            personalizado: true,
+            grupo: { id: 'adicional', titulo: 'Exame adicional' }
+        };
+        $('resultados').querySelector('.sv-dica')?.remove();
+        $('resultados').insertAdjacentHTML('beforeend', linhaResultado(ficha, item, {}));
+        $('novo-exame').value = '';
+        $('novo-exame-identificacao').value = '';
+        $('novo-exame-observacoes').value = '';
+        $('form-exame-adicional').hidden = true;
+        $('resultados').querySelector(`[data-adicional-id="${CSS.escape(id)}"] [data-adicional-exame]`)?.focus();
+    });
+    $('resultados').addEventListener('click', event => {
+        const botao = event.target.closest('[data-excluir-exame]');
+        if (!botao) return;
+        const linha = botao.closest('[data-resultado]');
+        if (!linha) return;
+        if (linha.dataset.adicionalId == null) examesEmEdicao[linha.dataset.exameOriginal] = false;
+        delete amostrasPorExame[linha.dataset.resultado];
+        linha.remove();
+    });
     $('vn').addEventListener('input', event => {
         const exame = event.target.closest('[data-vn]')?.dataset.vn;
         if (exame) examesEditadosLocalmente.add(exame);
@@ -208,6 +279,7 @@ function marcarExameEditado(event) {
     const exame = event.target.closest('[data-resultado]')?.dataset.resultado;
     if (!exame) return;
     examesEditadosLocalmente.add(exame);
+    if (event.target.closest('[data-adicional-id]')) atualizarAmostras();
     if (event.target.matches('[data-amostra-editavel] input, [data-amostra-editavel] select')) {
         const linhas = amostrasDoExame(exame);
         if (linhas.length) {
@@ -225,6 +297,20 @@ function amostrasDoExame(exame) {
     const vn = coletarVNForm($('vn'))[exame];
     if (vn) return amostrasDaVN(vn);
     const elemento = document.querySelector(`[data-resultado="${exame}"]`);
+    const examePersonalizado = elemento?.querySelector('[data-adicional-exame]');
+    if (examePersonalizado) {
+        const identificacao = elemento.querySelector('[data-adicional-identificacao]').value.trim();
+        const nome = examePersonalizado.value.trim();
+        const resultado = elemento.querySelector(':scope > select').value;
+        return resultado ? [{
+            id: 1,
+            nome: identificacao ? `${identificacao} – ${nome}` : nome,
+            identificacao,
+            tipoAgente: nome,
+            resultado,
+            detalhe: elemento.querySelector(':scope > input').value.trim()
+        }] : [];
+    }
     const linhasEditaveis = [...(elemento?.querySelectorAll('.sv-resultado-edicao [data-amostra-editavel]') || [])];
     if (linhasEditaveis.length) {
         return linhasEditaveis.map(linha => {
@@ -260,12 +346,17 @@ function atualizarAmostras() {
 // Texto do laudo final montado a partir dos resultados (o responsável revisa antes de emitir)
 function textoConclusao() {
     return [...document.querySelectorAll('[data-resultado]')].map(el => {
-        const nome = el.querySelector('.sv-resultado-nome > span').firstChild.textContent.trim();
+        const nome = el.querySelector('[data-adicional-exame]')?.value.trim() ||
+            el.querySelector('.sv-resultado-nome > span')?.textContent.trim();
+        if (!nome) return '';
         const grupos = gruposPorResultado(amostrasDoExame(el.dataset.resultado));
-        if (grupos.length) return `${nome}: ${grupos.map(g => `${g.resultado} – ${g.amostras.join(', ')}`).join('; ')}.`;
+        const identificacao = el.querySelector('[data-adicional-identificacao]')?.value.trim();
+        const observacoes = el.dataset.adicionalId != null ? el.querySelector(':scope > input').value.trim() : '';
+        if (grupos.length) return `${nome}${identificacao ? ` (${identificacao})` : ''}: ${grupos.map(g => `${g.resultado} – ${g.amostras.join(', ')}`).join('; ')}${observacoes ? `; Observações: ${observacoes}` : ''}.`;
         const r = el.querySelector('select').value;
-        const d = el.querySelector('input').value.trim();
-        return r ? `${nome}: ${r}${d ? ` (${d})` : ''}.` : '';
+        const d = el.querySelector(':scope > input').value.trim();
+        const partes = [r, identificacao ? `Identificação: ${identificacao}` : '', d ? `Observações: ${d}` : ''].filter(Boolean);
+        return partes.length ? `${nome}: ${partes.join(' — ')}.` : '';
     }).filter(Boolean).join('\n');
 }
 
@@ -289,13 +380,21 @@ function aplicarMural(tarefas) {
         const el = document.querySelector(`[data-resultado="${exame}"]`);
         if (!el || examesEditadosLocalmente.has(exame)) return;
         const sel = el.querySelector('select');
-        const input = el.querySelector('input');
+        const input = el.querySelector(':scope > input');
         if (Array.isArray(r.amostrasEditaveis)) {
             const area = el.querySelector('.sv-resultado-edicao');
-            area.dataset.editavel = 'true';
-            area.innerHTML = r.amostrasEditaveis.map(linhaAmostraEditavel).join('');
-            area.hidden = !r.amostrasEditaveis.length;
+            if (el.dataset.adicionalId == null) {
+                area.dataset.editavel = 'true';
+                area.innerHTML = r.amostrasEditaveis.map(linhaAmostraEditavel).join('');
+                area.hidden = !r.amostrasEditaveis.length;
+            } else if (r.amostrasEditaveis[0]?.tipoAgente) {
+                el.querySelector('[data-adicional-exame]').value = r.amostrasEditaveis[0].tipoAgente;
+            }
             amostrasPorExame[exame] = r.amostras || [];
+            const identificacaoAdicional = el.querySelector('[data-adicional-identificacao]');
+            if (identificacaoAdicional && r.amostrasEditaveis[0]?.identificacao) {
+                identificacaoAdicional.value = r.amostrasEditaveis[0].identificacao;
+            }
         }
         if (Array.isArray(r.amostrasEditaveis)) {
             sel.value = r.resultado || '';

@@ -42,6 +42,7 @@ const MOLECULAR_ESPECIAL = {
 
 // Retorna { tipo, subTipo, alvo } ou null (exame sem tarefa correspondente no Mural)
 export function tarefaParaExame(ficha, item) {
+    if (item.personalizado) return { tipo: 'OUTRO', subTipo: 'Exame personalizado', alvo: item.exame };
     const outro = (ficha?.examesOutros?.[item.id] || '').trim();
     if (item.alvoPCR) return { tipo: 'MOLECULAR', subTipo: 'PCR', alvo: item.alvoPCR };
     switch (item.id) {
@@ -132,12 +133,15 @@ function exameDaTarefa(ficha, t) {
 // ------------------------------------------------------------------
 // Criação / atualização das tarefas a partir da ficha
 // ------------------------------------------------------------------
-function dadosBaseTarefa(ficha) {
+function dadosBaseTarefa(ficha, item) {
     const ids = separarIdentificacoes(ficha.amostras?.identificacao);
     const am = ficha.amostras || {};
+    const identificacoes = item?.personalizado
+        ? separarIdentificacoes(item.identificacao)
+        : ids;
     return {
-        quantidade: Math.max(ids.length, 1),
-        identificacoesAmostras: ids,
+        quantidade: Math.max(identificacoes.length, 1),
+        identificacoesAmostras: identificacoes,
         proprietario: {
             nome: ficha.proprietario?.nome || '',
             municipio: ficha.proprietario?.cidade || '',
@@ -149,7 +153,8 @@ function dadosBaseTarefa(ficha) {
             municipio: '',
             contato: [ficha.veterinario?.celular, ficha.veterinario?.email].filter(Boolean).join(' · ')
         },
-        observacoes: [am.observacoes, ids.length ? `Amostras: ${ids.join(', ')}` : ''].filter(Boolean).join('\n'),
+        observacoes: [item?.personalizado ? item.observacoes : am.observacoes,
+            identificacoes.length ? `Amostras: ${identificacoes.join(', ')}` : ''].filter(Boolean).join('\n'),
         materialRecebido: [am.especie, am.tipo].filter(Boolean).join(' – ')
     };
 }
@@ -267,6 +272,7 @@ export async function sincronizarTarefasDaFicha(ficha, usuario = {}) {
 
     for (const { item, alvo } of desejadas) {
         if (jaExiste.has(item.id)) continue;
+        const baseExame = item.personalizado ? dadosBaseTarefa(ficha, item) : base;
         const { dataPrazo, prazoInfo } = calcularDataPrazo(recebimento, alvo.tipo, alvo.subTipo);
         const dadosTarefa = {
             id: protocolo,
@@ -274,7 +280,7 @@ export async function sincronizarTarefasDaFicha(ficha, usuario = {}) {
             subTipo: alvo.subTipo,
             alvo: alvo.alvo,
             gramatura: null,
-            ...base,
+            ...baseExame,
             status: 'pendente',
             criadoEm: Timestamp.fromDate(recebimento),
             dataRecebimento: Timestamp.fromDate(recebimento),
@@ -322,8 +328,9 @@ export async function sincronizarTarefasDaFicha(ficha, usuario = {}) {
         }
         const item = desejadas.find(x => x.item.id === exame);
         const alvoAtual = item?.alvo || {};
+        const baseExame = item?.item.personalizado ? dadosBaseTarefa(ficha, item.item) : base;
         const dadosAtualizados = {
-            ...base,
+            ...baseExame,
             fichaSV: protocolo,
             exameFicha: exame,
             subTipo: alvoAtual.subTipo,
@@ -463,7 +470,7 @@ function agruparResultadosSN(linhas) {
 
 export function resultadoFichaParaMural(tarefa, ficha) {
     const exame = exameDaTarefa(ficha, tarefa);
-    if (!exame) return null;
+    if (!exame || !examesDoLaudo(ficha).some(item => item.id === exame)) return null;
     const resultadoFicha = ficha.laudo?.resultados?.[exame] || {};
     const dataRegistro = Timestamp.now();
     if (String(tarefa.tipo || '').toUpperCase().startsWith('SN')) {
@@ -565,7 +572,7 @@ export function resultadosDoMural(ficha, tarefas) {
     const semVinculo = [];
     for (const t of tarefas) {
         const exame = exameDaTarefa(ficha, t);
-        if (!exame) { semVinculo.push(t); continue; }
+        if (!exame || !examesDoLaudo(ficha).some(item => item.id === exame)) { semVinculo.push(t); continue; }
         (tarefasPorExame[exame] ||= []).push(t);
         if (!t.resultados) continue;
         const tipo = String(t.tipo || '').toUpperCase();

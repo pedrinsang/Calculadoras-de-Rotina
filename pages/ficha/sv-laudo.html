@@ -47,7 +47,27 @@
       </section>
 
       <section class="sv-secao">
-        <h2>Resultados por exame</h2>
+        <div class="sv-secao-titulo">
+          <h2>Resultados por exame</h2>
+          <button type="button" class="sv-btn sv-btn-pequeno" id="btn-adicionar-exame"><i class="bi bi-plus-lg"></i> Adicionar exame</button>
+        </div>
+        <div id="form-exame-adicional" class="sv-adicional-form" hidden>
+          <div class="sv-linha">
+            <div class="sv-campo">
+              <label for="novo-exame">Exame</label>
+              <input type="text" id="novo-exame" required>
+            </div>
+            <div class="sv-campo">
+              <label for="novo-exame-identificacao">Identificação</label>
+              <input type="text" id="novo-exame-identificacao">
+            </div>
+            <div class="sv-campo">
+              <label for="novo-exame-observacoes">Observações</label>
+              <input type="text" id="novo-exame-observacoes">
+            </div>
+          </div>
+          <button type="button" class="sv-btn sv-btn-primario sv-btn-pequeno" id="btn-confirmar-exame"><i class="bi bi-plus-lg"></i> Incluir exame</button>
+        </div>
         <div id="mural-painel" class="sv-mural-painel">Buscando tarefas no Mural…</div>
         <div id="resultados"></div>
         <div class="sv-campo" id="campo-aborto-resultado" style="margin-top:.75rem" hidden>

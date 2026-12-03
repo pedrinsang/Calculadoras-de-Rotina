@@ -383,6 +383,76 @@ test('uma identificação personalizada da ficha é preservada nas tarefas integ
   assert.equal(tarefa.nomeExameTV, 'ELISA BVDV personalizado');
 });
 
+test('exames personalizados são vinculados ao Mural e removidos da lista de tarefas pendentes', async () => {
+  globalThis.__fakeFirestoreData.clear();
+  const dadosFicha = ficha([], {
+    protocolo: 'SV 58/26',
+    identificacao: { dataEntrada: '2026-12-01' },
+    laudo: {
+      examesAdicionais: [{
+        id: 'livre-1',
+        exame: 'Exame fora da tabela',
+        identificacao: 'Feto-1',
+        observacoes: 'Material refrigerado'
+      }],
+      resultados: {
+        'adicional_livre-1': {
+          resultado: 'Positivo',
+          detalhe: 'Material refrigerado',
+          amostrasEditaveis: [{
+            id: 1,
+            identificacao: 'Feto-1',
+            tipoAgente: 'Exame fora da tabela',
+            resultado: 'Positivo',
+            detalhe: 'Material refrigerado'
+          }]
+        }
+      }
+    }
+  });
+  const [exame] = examesDoLaudo(dadosFicha);
+
+  assert.equal(exame.id, 'adicional_livre-1');
+  assert.equal(exame.personalizado, true);
+  assert.deepEqual(tarefaParaExame(dadosFicha, exame), {
+    tipo: 'OUTRO',
+    subTipo: 'Exame personalizado',
+    alvo: 'Exame fora da tabela'
+  });
+
+  const criada = await sincronizarTarefasDaFicha(dadosFicha);
+  const entrada = [...globalThis.__fakeFirestoreData.entries()].find(([chave]) => chave.startsWith('tarefas/'));
+  assert.equal(criada.criadas, 1);
+  assert.equal(entrada[1].tipo, 'OUTRO');
+  assert.equal(entrada[1].exameFicha, 'adicional_livre-1');
+  assert.deepEqual(entrada[1].identificacoesAmostras, ['Feto-1']);
+  assert.match(entrada[1].observacoes, /Material refrigerado/);
+  const dadosParaMural = resultadoFichaParaMural(entrada[1], dadosFicha);
+  assert.equal(dadosParaMural.amostras[0].resultado, 'positivo');
+  assert.equal(dadosParaMural.amostras[0].detalhe, 'Material refrigerado');
+  const retornoMural = resultadosDoMural(dadosFicha, [{
+    ...entrada[1],
+    resultados: { amostras: dadosParaMural.amostras }
+  }]);
+  assert.equal(retornoMural.resultados['adicional_livre-1'].amostras[0].resultado, 'Positivo');
+
+  const dadosSemExame = {
+    ...dadosFicha,
+    laudo: { ...dadosFicha.laudo, examesAdicionais: [] }
+  };
+  const tarefaConcluida = {
+    ...entrada[1],
+    status: 'concluido',
+    resultados: { amostras: [{ id: 1, identificacao: 'Feto-1', resultado: 'positivo' }] }
+  };
+  assert.equal(resultadoFichaParaMural(tarefaConcluida, dadosSemExame), null);
+  assert.equal(resultadosDoMural(dadosSemExame, [tarefaConcluida]).semVinculo.length, 1);
+
+  const removida = await sincronizarTarefasDaFicha(dadosSemExame);
+  assert.equal(removida.removidas, 1);
+  assert.equal([...globalThis.__fakeFirestoreData.keys()].some(chave => chave.startsWith('tarefas/')), false);
+});
+
 test('exames incluídos no Mural por agentes diferentes retornam ao mesmo protocolo sem misturar alvos', () => {
   const dadosFicha = ficha([
     'elisa_bvdv_pi_antigeno', 'pcr_bpsv', 'pcr_bohv2'

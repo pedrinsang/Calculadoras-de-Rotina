@@ -624,13 +624,14 @@ async function registrarResultadoMolecularSimples(tarefa, tarefaRef) {
             id: index + 1,
             tipoAgente: anterior.tipoAgente || anterior.agente || tarefa.alvo || '',
             identificacao: anterior.identificacao || identificacoesFicha[index] || '',
-            resultado: String(anterior.resultado || '').toLowerCase()
+            resultado: String(anterior.resultado || '').toLowerCase(),
+            detalhe: anterior.detalhe || ''
         };
     });
     const modal = document.createElement("div");
     modal.className = "modal-resultados";
     const linhaAmostra = (amostra, index) => `
-        <tr data-amostra-row>
+        <tr data-amostra-row data-detalhe="${escaparHTML(amostra.detalhe || '')}">
             <td><input type="text" class="form-control input-agente" value="${escaparHTML(amostra.tipoAgente)}" placeholder="Ex.: BoHV-1"></td>
             <td><input type="text" class="form-control input-identificacao" value="${escaparHTML(amostra.identificacao)}" placeholder="Identificação #${index + 1}"></td>
             <td>
@@ -749,7 +750,8 @@ async function registrarResultadoMolecularSimples(tarefa, tarefaRef) {
             id: index + 1,
             tipoAgente: linha.querySelector(".input-agente").value.trim(),
             identificacao: linha.querySelector(".input-identificacao").value.trim(),
-            resultado: linha.querySelector(".select-resultado").value
+            resultado: linha.querySelector(".select-resultado").value,
+            detalhe: linha.dataset.detalhe || ''
         }));
         const incompleta = amostrasAtualizadas.findIndex(amostra =>
             !amostra.tipoAgente || !amostra.identificacao || !["positivo", "negativo"].includes(amostra.resultado));

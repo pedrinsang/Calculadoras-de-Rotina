@@ -89,6 +89,11 @@ body.sv-page {
   border-bottom: 2px solid var(--verde-claro);
 }
 
+.sv-secao-titulo { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 1rem; }
+.sv-secao-titulo > h2 { flex: 1; margin: 0; }
+.sv-adicional-form { padding: 0.9rem; margin: 0 0 1rem; border: 1px solid #cfe2d7; border-radius: 8px; background: #f5faf6; }
+.sv-adicional-form[hidden] { display: none; }
+
 .sv-linha {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
@@ -108,7 +113,7 @@ body.sv-page {
 .sv-campo label small { font-weight: 400; color: #666; }
 
 .sv-campo input, .sv-campo select, .sv-campo textarea,
-.sv-vn-linha input, .sv-vn-linha select, .sv-resultado select, .sv-resultado input,
+.sv-vn-linha input, .sv-vn-linha select, .sv-resultado select, .sv-resultado input, .sv-resultado textarea,
 .sv-busca input, .sv-busca select {
   width: 100%;
   padding: 0.6rem 0.7rem;
@@ -121,7 +126,7 @@ body.sv-page {
 
 .sv-campo input:focus, .sv-campo select:focus, .sv-campo textarea:focus,
 .sv-vn-linha input:focus, .sv-vn-linha select:focus,
-.sv-resultado select:focus, .sv-resultado input:focus,
+.sv-resultado select:focus, .sv-resultado input:focus, .sv-resultado textarea:focus,
 .sv-busca input:focus, .sv-busca select:focus {
   outline: none;
   border-color: var(--verde-btn);
@@ -235,9 +240,13 @@ body.sv-page {
 .sv-res-neg > span { color: #2e7d32; }
 .sv-rotulo-acao { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; flex-wrap: wrap; }
 
-.sv-resultado-nome { font-weight: 700; color: var(--verde-escuro); }
+.sv-resultado-nome { position: relative; font-weight: 700; color: var(--verde-escuro); padding-right: 2.4rem; }
 .sv-resultado-nome > span { text-decoration: underline; }
 .sv-resultado-nome small { display: block; font-weight: 400; text-decoration: none; color: #666; }
+.sv-resultado-nome label { display: flex; flex-direction: column; gap: 0.2rem; margin-bottom: 0.35rem; font-size: 0.82rem; }
+.sv-resultado-nome label input { font-weight: 400; }
+.sv-excluir-exame { position: absolute; top: 0; right: 0; width: 2rem; height: 2rem; display: grid; place-items: center; padding: 0; }
+.sv-resultado-adicional .sv-resultado-nome label:first-of-type { padding-right: 2.4rem; }
 
 /* Resumo da requisição (etapa 2) */
 .sv-resumo { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.4rem 1rem; font-size: 0.95rem; }
@@ -332,6 +341,8 @@ body.sv-page {
   .sv-cabecalho img { height: 52px; }
   .sv-cabecalho h1 { font-size: 1.2rem; }
   .sv-secao { padding: 0.9rem; }
+  .sv-secao-titulo { align-items: flex-start; flex-wrap: wrap; }
+  .sv-secao-titulo > h2 { flex-basis: 100%; }
   .sv-busca { grid-template-columns: 1fr 1fr; }
   .sv-busca > div:first-child { grid-column: 1 / -1; }
   .sv-resultado { grid-template-columns: 1fr; gap: 0.35rem; }
