@@ -91,5 +91,7 @@ test('a paginação da TV percorre todos os protocolos e volta ao início', () =
 test('a TV recupera e normaliza o protocolo SV dos campos disponíveis da tarefa', () => {
   assert.equal(protocoloTarefaTV({ fichaSV: 'ficha antiga', id: 'sv 224 / 26' }), 'SV 224/26');
   assert.equal(protocoloTarefaTV({ protocolo: 'SV 224/26', id: 'amostra-1' }), 'SV 224/26');
+  assert.equal(protocoloTarefaTV({ id: '224/26' }), 'SV 224/26');
+  assert.equal(protocoloTarefaTV({ fichaSV: 'SV224-26' }), 'SV 224/26');
   assert.equal(protocoloTarefaTV({ id: 'amostra-1' }), 'amostra-1');
 });

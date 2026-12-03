@@ -9,12 +9,25 @@ const EMITIDOS = 4;
 const DIAS_EMITIDOS = 7;
 
 const estado = { tarefas: [], historico: [], fichas: [] };
+let paginaTV = 0;
+let totalPaginasTV = 0;
 const $ = id => document.getElementById(id);
 const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 const dia0 = d => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
 const dd = d => d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
 const paraData = v => v?.toDate ? v.toDate() : (v instanceof Date ? v : null);
+
+function protocoloTarefaTV(tarefa, fallback = '') {
+  const candidatos = [tarefa.fichaSV, tarefa.protocolo, tarefa.id]
+    .map(valor => String(valor || '').trim())
+    .filter(Boolean);
+  const sv = candidatos.map(valor => {
+    const correspondencia = valor.match(/^(?:SV\s*)?(\d{1,4})\s*[/-]\s*(\d{2})$/i);
+    return correspondencia ? `SV ${Number(correspondencia[1])}/${correspondencia[2]}` : '';
+  }).find(Boolean);
+  return sv || candidatos[0] || fallback;
+}
 
 function textoLista(valores) {
   const itens = [...new Set([...valores].filter(Boolean).map(v => String(v).trim()))];
@@ -144,14 +157,13 @@ function desenharLista(lista) {
   $('tv-pag').textContent = lista.length ? `${lista.length} no total` : '';
 
   if (!lista.length) {
-    configurarRolagem(el, false);
     $('tv-lista').innerHTML = '<li class="tv-vazio"><i class="bi bi-check2-circle"></i>Nenhum exame pendente</li>';
     return;
   }
 
   const grupos = new Map();
   lista.forEach(({ t, prazo }, indice) => {
-    const chave = String(t.fichaSV || t.id || `__sem-protocolo-${indice}`).trim();
+    const chave = protocoloTarefaTV(t, `__sem-protocolo-${indice}`);
     if (!grupos.has(chave)) grupos.set(chave, { t: { ...t }, prazo, exames: new Set(), quantidade: 0 });
     const grupo = grupos.get(chave);
     const exame = nomeExame(t);
@@ -163,9 +175,15 @@ function desenharLista(lista) {
     t: { ...grupo.t, examesAgrupados: textoLista(grupo.exames), quantidade: grupo.quantidade || null },
     prazo: grupo.prazo
   }));
+  totalPaginasTV = Math.ceil(linhas.length / LINHAS);
+  paginaTV = totalPaginasTV ? paginaTV % totalPaginasTV : 0;
+  const linhasPagina = linhas.slice(paginaTV * LINHAS, (paginaTV + 1) * LINHAS);
+  $('tv-pag').textContent = linhas.length
+    ? totalPaginasTV > 1 ? `${paginaTV + 1}/${totalPaginasTV} · ${linhas.length} no total` : `${linhas.length} no total`
+    : '';
 
   const hoje = dia0(new Date());
-  let h = linhas.map(({ t, prazo }) => {
+  let h = linhasPagina.map(({ t, prazo }) => {
     const n = prazo ? Math.round((dia0(prazo) - hoje) / 864e5) : 99;
     const urg = n < 0 ? 'atrasada' : n === 0 ? 'hoje' : n <= 2 ? 'breve' : '';
     const a = area(t.tipo);
@@ -179,36 +197,15 @@ function desenharLista(lista) {
       ${prazoHtml(prazo, t)}
     </li>`;
   }).join('');
-  for (let i = linhas.length; i < LINHAS; i++) h += '<li class="tv-linha vazia"></li>';
+  for (let i = linhasPagina.length; i < LINHAS; i++) h += '<li class="tv-linha vazia"></li>';
   $('tv-lista').innerHTML = h;
-  configurarRolagem(el, linhas.length > LINHAS);
 }
 
-let rolagemAutomatica = null;
-let pausaRolagem = null;
-function configurarRolagem(el, ativar) {
-  clearInterval(rolagemAutomatica);
-  clearTimeout(pausaRolagem);
-  rolagemAutomatica = null;
-  pausaRolagem = null;
-  el.classList.toggle('tem-rolagem', ativar);
-  el.scrollTop = 0;
-  if (!ativar) return;
-
-  rolagemAutomatica = setInterval(() => {
-    if (el.scrollHeight <= el.clientHeight) return;
-    const fim = el.scrollTop >= el.scrollHeight - el.clientHeight - 1;
-    if (fim) {
-      clearInterval(rolagemAutomatica);
-      pausaRolagem = setTimeout(() => {
-        el.scrollTop = 0;
-        configurarRolagem(el, true);
-      }, 3000);
-      return;
-    }
-    el.scrollTop += 0.35;
-  }, 40);
-}
+setInterval(() => {
+  if (totalPaginasTV <= 1) { paginaTV = 0; return; }
+  paginaTV = (paginaTV + 1) % totalPaginasTV;
+  desenharLista(pendentes());
+}, 10000);
 
 function desenharEmitidos() {
   const lista = emitidosRecentes();
