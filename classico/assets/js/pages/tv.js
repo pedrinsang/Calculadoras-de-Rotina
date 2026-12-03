@@ -22,11 +22,7 @@ function protocoloTarefaTV(tarefa, fallback = '') {
   const candidatos = [tarefa.fichaSV, tarefa.protocolo, tarefa.id]
     .map(valor => String(valor || '').trim())
     .filter(Boolean);
-  const sv = candidatos.map(valor => {
-    const correspondencia = valor.match(/^(?:SV\s*)?(\d{1,4})\s*[/-]\s*(\d{2})$/i);
-    return correspondencia ? `SV ${Number(correspondencia[1])}/${correspondencia[2]}` : '';
-  }).find(Boolean);
-  return sv || candidatos[0] || fallback;
+  return candidatos[0] || fallback;
 }
 
 function textoLista(valores) {
@@ -164,7 +160,7 @@ function desenharLista(lista) {
   const grupos = new Map();
   lista.forEach(({ t, prazo }, indice) => {
     const chave = protocoloTarefaTV(t, `__sem-protocolo-${indice}`);
-    if (!grupos.has(chave)) grupos.set(chave, { t: { ...t }, prazo, exames: new Set(), quantidade: 0 });
+    if (!grupos.has(chave)) grupos.set(chave, { t: { ...t, protocoloTV: chave }, prazo, exames: new Set(), quantidade: 0 });
     const grupo = grupos.get(chave);
     const exame = nomeExame(t);
     if (exame) grupo.exames.add(exame);
@@ -190,7 +186,7 @@ function desenharLista(lista) {
     const exame = t.examesAgrupados || nomeExame(t);
     const sub = [t.exameFichaNome, t.proprietario?.nome].filter(Boolean).join(' · ');
     return `<li class="tv-linha ${urg}" style="--cor:${a.cor}">
-      <span class="tv-prot">${esc(t.id || '—')}</span>
+      <span class="tv-prot">${esc(t.protocoloTV || t.id || '—')}</span>
       <span class="tv-exame"><b>${esc(exame)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>
       <span class="tv-qtd">${Number(t.quantidade) || '–'}</span>
       <span class="tv-resp">${esc(t.siglaResponsavel || '')}</span>

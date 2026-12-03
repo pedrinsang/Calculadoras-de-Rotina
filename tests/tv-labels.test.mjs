@@ -88,10 +88,8 @@ test('a paginação da TV percorre todos os protocolos e volta ao início', () =
   assert.equal(paginarGruposTV(grupos, 3, 7).pagina, 0);
 });
 
-test('a TV recupera e normaliza o protocolo SV dos campos disponíveis da tarefa', () => {
-  assert.equal(protocoloTarefaTV({ fichaSV: 'ficha antiga', id: 'sv 224 / 26' }), 'SV 224/26');
-  assert.equal(protocoloTarefaTV({ protocolo: 'SV 224/26', id: 'amostra-1' }), 'SV 224/26');
-  assert.equal(protocoloTarefaTV({ id: '224/26' }), 'SV 224/26');
-  assert.equal(protocoloTarefaTV({ fichaSV: 'SV224-26' }), 'SV 224/26');
-  assert.equal(protocoloTarefaTV({ id: 'amostra-1' }), 'amostra-1');
+test('a TV exibe exatamente o protocolo informado na ficha ou na tarefa', () => {
+  assert.equal(protocoloTarefaTV({ fichaSV: 'Rebanho Setor A', id: 'SV 224/26' }), 'Rebanho Setor A');
+  assert.equal(protocoloTarefaTV({ protocolo: '224/26', id: 'amostra-1' }), '224/26');
+  assert.equal(protocoloTarefaTV({ id: 'Coleta especial #4' }), 'Coleta especial #4');
 });

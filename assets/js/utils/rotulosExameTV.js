@@ -68,11 +68,7 @@ export function protocoloTarefaTV(tarefa, fallback = '') {
   const candidatos = [tarefa.fichaSV, tarefa.protocolo, tarefa.id]
     .map(valor => String(valor || '').trim())
     .filter(Boolean);
-  const sv = candidatos.map(valor => {
-    const correspondencia = valor.match(/^(?:SV\s*)?(\d{1,4})\s*[/-]\s*(\d{2})$/i);
-    return correspondencia ? `SV ${Number(correspondencia[1])}/${correspondencia[2]}` : '';
-  }).find(Boolean);
-  return sv || candidatos[0] || fallback;
+  return candidatos[0] || fallback;
 }
 
 export function ordenarGruposPorChegada(grupos) {
