@@ -34,7 +34,7 @@ body.tv {
 .tv-lista.tem-rolagem { overflow-y: auto; }
 .tv-linha { --cor: var(--lima); position: relative; padding: 0 1.2rem 0 1.5rem; background: var(--c2); border: 1px solid #e7eee9; border-radius: 0.8rem; font-size: calc(1.62rem * var(--escala-linha)); min-height: 0; overflow: hidden; }
 .tv-linha::before { content: ""; position: absolute; left: 0; top: 0.5rem; bottom: 0.5rem; width: 0.3rem; border-radius: 0 0.3rem 0.3rem 0; background: var(--cor); }
-.tv-prot { font: 700 calc(1.68rem * var(--escala-linha)) var(--font-numeros); white-space: nowrap; }
+.tv-prot { min-width: 0; font: 700 calc(1.68rem * var(--escala-linha)) var(--font-numeros); overflow-wrap: anywhere; }
 .tv-exame { display: flex; flex-wrap: wrap; align-content: center; gap: 0.25rem 0.8rem; min-width: 0; }
 .tv-exame-item { display: flex; flex-direction: column; min-width: 0; }
 .tv-exame b { font-weight: 700; color: var(--cor); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -5,7 +5,8 @@ import { db } from "../firebase.js";
 import { observarFichas, STATUS } from "../utils/svFichasDB.js";
 import {
   ehPCR, exameRaivaImunofluorescencia, identificacoesAmostrasTV,
-  nomeExame, nomesExame, ordenarGruposPorChegada, paginarGruposTV, protocoloTarefaTV
+  nomeExame, nomesExame, ordenarGruposPorChegada, paginarGruposTV,
+  protocoloTarefaTV, escalaLinhaTV
 } from "../utils/rotulosExameTV.js";
 
 const LINHAS = 7;
@@ -150,7 +151,6 @@ function prazoHtml(prazo, t) {
 function desenharLista(lista) {
   const el = $('tv-lista');
   el.style.setProperty('--linhas', LINHAS);
-  el.style.setProperty('--escala-linha', 1);
   const linhas = agruparPorProtocolo(lista);
   const pagina = paginarGruposTV(linhas, paginaTV, LINHAS);
   paginaTV = pagina.pagina;
@@ -176,8 +176,9 @@ function desenharLista(lista) {
         if (nome && !exames.has(chave)) exames.set(chave, { nome, estado, cor: area(t, nome).cor, pcr: ehPCR(t) });
       });
     });
-    return `<li class="tv-linha ${urg}" style="--cor:${tarefas.length ? area(tarefas[0]).cor : '#8b9b91'}">
-      <span class="tv-prot">${esc(protocolo || '—')}</span>
+    const escala = escalaLinhaTV(protocolo, exames.size, amostras.length);
+    return `<li class="tv-linha ${urg}" style="--cor:${tarefas.length ? area(tarefas[0]).cor : '#8b9b91'};--escala-linha:${escala}">
+      <span class="tv-prot" title="${esc(protocolo || '—')}">${esc(protocolo || '—')}</span>
       <span class="tv-exame">${[...exames.values()].map(e => `<span class="tv-exame-item${e.pcr ? ' tv-exame-item--pcr' : ''}" style="--cor:${e.cor}"><b>${esc(e.nome)}</b><small>${esc(e.estado)}</small></span>`).join('')}</span>
       <span class="tv-chegada">${chegada ? dd(chegada) : '—'}</span>
       <span class="tv-qtd">${quantidade || '–'}${amostras.length
@@ -188,6 +189,17 @@ function desenharLista(lista) {
   }).join('');
   for (let i = pagina.itens.length; i < LINHAS; i++) h += '<li class="tv-linha vazia"></li>';
   $('tv-lista').innerHTML = h;
+  requestAnimationFrame(() => ajustarEscalaLinhas(el));
+}
+
+function ajustarEscalaLinhas(lista) {
+  lista.querySelectorAll('.tv-linha:not(.vazia)').forEach(linha => {
+    let escala = Number(linha.style.getPropertyValue('--escala-linha')) || 1;
+    while (linha.scrollHeight > linha.clientHeight + 1 && escala > 0.62) {
+      escala = Math.max(0.62, Math.round((escala - 0.05) * 100) / 100);
+      linha.style.setProperty('--escala-linha', escala);
+    }
+  });
 }
 
 setInterval(() => {

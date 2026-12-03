@@ -92,3 +92,13 @@ export function paginarGruposTV(grupos, pagina, itensPorPagina) {
     itens: grupos.slice(atual * tamanho, (atual + 1) * tamanho)
   };
 }
+
+export function escalaLinhaTV(protocolo, quantidadeExames, quantidadeAmostras) {
+  const complexidade = Math.max(
+    1,
+    Math.max(0, Number(quantidadeExames) || 0) / 4,
+    String(protocolo || '').length / 22,
+    Math.max(0, Number(quantidadeAmostras) || 0) / 6
+  );
+  return Math.max(0.62, Math.round((1 / Math.sqrt(complexidade)) * 100) / 100);
+}

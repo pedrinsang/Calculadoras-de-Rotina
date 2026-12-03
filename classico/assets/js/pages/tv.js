@@ -149,7 +149,6 @@ function prazoHtml(prazo, t) {
 function desenharLista(lista) {
   const el = $('tv-lista');
   el.style.setProperty('--linhas', LINHAS);
-  el.style.setProperty('--escala-linha', 1);
   $('tv-pag').textContent = lista.length ? `${lista.length} no total` : '';
 
   if (!lista.length) {
@@ -168,7 +167,12 @@ function desenharLista(lista) {
     grupo.quantidade = Math.max(grupo.quantidade, Number(t.quantidade) || 0);
   });
   const linhas = [...grupos.values()].map(grupo => ({
-    t: { ...grupo.t, examesAgrupados: textoLista(grupo.exames), quantidade: grupo.quantidade || null },
+    t: {
+      ...grupo.t,
+      examesAgrupados: textoLista(grupo.exames),
+      quantidade: grupo.quantidade || null,
+      escalaTV: escalaLinhaTV(grupo.t.protocoloTV, grupo.exames.size, grupo.quantidade)
+    },
     prazo: grupo.prazo
   }));
   totalPaginasTV = Math.ceil(linhas.length / LINHAS);
@@ -185,8 +189,8 @@ function desenharLista(lista) {
     const a = area(t.tipo);
     const exame = t.examesAgrupados || nomeExame(t);
     const sub = [t.exameFichaNome, t.proprietario?.nome].filter(Boolean).join(' · ');
-    return `<li class="tv-linha ${urg}" style="--cor:${a.cor}">
-      <span class="tv-prot">${esc(t.protocoloTV || t.id || '—')}</span>
+    return `<li class="tv-linha ${urg}" style="--cor:${a.cor};--escala-linha:${t.escalaTV}">
+      <span class="tv-prot" title="${esc(t.protocoloTV || t.id || '—')}">${esc(t.protocoloTV || t.id || '—')}</span>
       <span class="tv-exame"><b>${esc(exame)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>
       <span class="tv-qtd">${Number(t.quantidade) || '–'}</span>
       <span class="tv-resp">${esc(t.siglaResponsavel || '')}</span>
@@ -195,6 +199,17 @@ function desenharLista(lista) {
   }).join('');
   for (let i = linhasPagina.length; i < LINHAS; i++) h += '<li class="tv-linha vazia"></li>';
   $('tv-lista').innerHTML = h;
+  requestAnimationFrame(() => ajustarEscalaLinhas(el));
+}
+
+function ajustarEscalaLinhas(lista) {
+  lista.querySelectorAll('.tv-linha:not(.vazia)').forEach(linha => {
+    let escala = Number(linha.style.getPropertyValue('--escala-linha')) || 1;
+    while (linha.scrollHeight > linha.clientHeight + 1 && escala > 0.62) {
+      escala = Math.max(0.62, Math.round((escala - 0.05) * 100) / 100);
+      linha.style.setProperty('--escala-linha', escala);
+    }
+  });
 }
 
 setInterval(() => {
