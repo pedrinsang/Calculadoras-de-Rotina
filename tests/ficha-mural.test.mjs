@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { todosExames, examesDoLaudo, normalizarProtocolo } from '../assets/js/pages/ficha/sv-comum.js';
+import {
+  todosExames, examesDoLaudo, normalizarProtocolo, coletarNomesExamesTVForm
+} from '../assets/js/pages/ficha/sv-comum.js';
 import { idDoc } from '../assets/js/utils/svFichasDB.js';
 import {
   amostrasEditaveisDoMural,
@@ -64,6 +66,17 @@ test('a requisição usa o rótulo atual da TV como padrão para cada exame inte
   assert.equal(nomeExameTVPadraoDaFicha(ficha(['sorologia_bvdv']), item('sorologia_bvdv')), 'SN BVDV');
   assert.equal(nomeExameTVPadraoDaFicha(ficha(['raiva_imunofluorescencia']), item('raiva_imunofluorescencia')), 'IFA- RAIVA');
   assert.equal(nomeExameTVPadraoDaFicha(ficha(['aborto_virus_pcr']), item('aborto_virus_pcr')), null);
+});
+
+test('o editor da TV só salva nomes diferentes do padrão automático', () => {
+  const campos = [
+    { value: 'SN BVDV', dataset: { nomeTv: 'sorologia_bvdv', nomeTvPadrao: 'SN BVDV' } },
+    { value: 'Teste customizado', dataset: { nomeTv: 'elisa_bvdv_pi_antigeno', nomeTvPadrao: 'BVDV – PI' } }
+  ];
+
+  assert.deepEqual(coletarNomesExamesTVForm({
+    querySelectorAll: () => campos
+  }), { elisa_bvdv_pi_antigeno: 'Teste customizado' });
 });
 
 test('as variações PCR, RT-PCR, painéis, raiva, ELISA, isolamento e vacina são tipadas', () => {

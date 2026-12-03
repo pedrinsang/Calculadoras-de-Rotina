@@ -411,10 +411,9 @@ export function registrarProtocoloUsado(protocolo) {
 // ------------------------------------------------------------------
 
 // Exames solicitados (checkboxes) — etapa 1
-export function renderExamesForm(container, ficha = {}, nomeTVPadrao = null) {
+export function renderExamesForm(container, ficha = {}) {
     const exames = ficha.exames || {};
     const outros = ficha.examesOutros || {};
-    const itens = todosExames();
     let secaoAtual = null;
     container.innerHTML = GRUPOS_EXAMES.map(g => {
         const cabecalhoSecao = g.secao && g.secao !== secaoAtual ? `<h3 class="sv-secao-exames">${esc(g.secao)}</h3>` : '';
@@ -423,24 +422,14 @@ export function renderExamesForm(container, ficha = {}, nomeTVPadrao = null) {
         <fieldset class="sv-grupo-exames" data-grupo="${g.id}">
             <legend>${esc(g.titulo)}</legend>
             <div class="sv-exames-grid">
-                ${g.itens.map(i => {
-                    const nomePadrao = nomeTVPadrao?.(ficha, i);
-                    const nomePersonalizado = Boolean(ficha.nomesExamesTV?.[i.id]);
-                    return `
+                ${g.itens.map(i => `
                     <div class="sv-exame ${exames[i.id] ? 'marcado' : ''} ${i.outro && !g.secao ? 'sv-exame-com-outro' : ''} ${i.nome.length > 28 ? 'sv-exame-longo' : ''}">
                         <label for="ex-${i.id}">
                             <input type="checkbox" id="ex-${i.id}" data-exame="${i.id}" ${exames[i.id] ? 'checked' : ''}>
                             <span class="sv-exame-nome">${esc(i.nome)}</span>
                         </label>
                         ${i.outro ? `<input type="text" class="sv-exame-outro" data-outro="${i.id}" placeholder="${g.secao ? 'Detalhar' : 'Especificar'}" value="${esc(outros[i.id] || '')}" aria-label="${esc(g.titulo)} - ${esc(i.nome)}: detalhar">` : ''}
-                        ${nomePadrao != null ? `
-                            <button type="button" class="sv-exame-tv-btn" data-tv-toggle="${i.id}" aria-controls="nome-tv-${i.id}" aria-expanded="${nomePersonalizado}" ${exames[i.id] ? '' : 'hidden'} title="Alterar nome que aparece na TV">(TV)</button>
-                            <div class="sv-exame-tv" data-nome-tv-wrap="${i.id}" ${exames[i.id] && nomePersonalizado ? '' : 'hidden'}>
-                                <label for="nome-tv-${i.id}">Nome do Exame para aparecer na TV</label>
-                                <input type="text" id="nome-tv-${i.id}" data-nome-tv="${i.id}" data-nome-tv-padrao="${esc(nomePadrao)}" value="${esc(ficha.nomesExamesTV?.[i.id] || nomePadrao)}" aria-label="Nome do Exame para aparecer na TV — ${esc(i.nome)}">
-                            </div>` : ''}
-                    </div>`;
-                }).join('')}
+                    </div>`).join('')}
             </div>
             ${g.id === 'vacina' ? `
                 <div class="sv-campo sv-extra" data-mostrar-se="vacina_papilomatose">
@@ -450,14 +439,6 @@ export function renderExamesForm(container, ficha = {}, nomeTVPadrao = null) {
         </fieldset>`;
     }).join('');
 
-    const atualizarVisibilidadeTV = () => {
-        container.querySelectorAll('[data-nome-tv-wrap]').forEach(el => {
-            const cb = container.querySelector(`[data-exame="${el.dataset.nomeTvWrap}"]`);
-            const botao = container.querySelector(`[data-tv-toggle="${el.dataset.nomeTvWrap}"]`);
-            el.hidden = !cb?.checked || botao?.getAttribute('aria-expanded') !== 'true';
-            if (botao) botao.hidden = !cb?.checked;
-        });
-    };
     const atualizar = () => {
         container.querySelectorAll('.sv-exame').forEach(l => {
             l.classList.toggle('marcado', l.querySelector('input[type=checkbox]').checked);
@@ -466,63 +447,60 @@ export function renderExamesForm(container, ficha = {}, nomeTVPadrao = null) {
             const cb = container.querySelector(`[data-exame="${el.dataset.mostrarSe}"]`);
             el.hidden = !cb?.checked;
         });
-        atualizarVisibilidadeTV();
         container.dispatchEvent(new CustomEvent('exames-alterados', { bubbles: true }));
     };
-    const atualizarNomesTV = () => {
-        if (!nomeTVPadrao) return;
-        const examesOutrosAtuais = { ...outros };
-        container.querySelectorAll('[data-outro]').forEach(input => {
-            examesOutrosAtuais[input.dataset.outro] = input.value.trim();
-        });
-        const fichaAtual = { ...ficha, examesOutros: examesOutrosAtuais };
-        container.querySelectorAll('[data-nome-tv]').forEach(input => {
-            const item = itens.find(exame => exame.id === input.dataset.nomeTv);
-            const nomePadrao = item && nomeTVPadrao(fichaAtual, item);
-            if (nomePadrao == null) return;
-            if (input.value.trim() === input.dataset.nomeTvPadrao) input.value = nomePadrao;
-            input.dataset.nomeTvPadrao = nomePadrao;
-        });
-    };
     container.addEventListener('change', atualizar);
-    container.addEventListener('click', evento => {
-        const botao = evento.target.closest('[data-tv-toggle]');
-        if (!botao) return;
-        const expandido = botao.getAttribute('aria-expanded') !== 'true';
-        botao.setAttribute('aria-expanded', String(expandido));
-        atualizarVisibilidadeTV();
-        if (expandido) container.querySelector(`[data-nome-tv="${botao.dataset.tvToggle}"]`)?.focus();
-    });
     // Digitar em "Outro" marca o exame automaticamente
     container.querySelectorAll('.sv-exame-outro').forEach(inp => {
         inp.addEventListener('input', () => {
             const cb = container.querySelector(`[data-exame="${inp.dataset.outro}"]`);
             if (inp.value.trim() && !cb.checked) { cb.checked = true; }
-            atualizarNomesTV();
             atualizar();
         });
     });
     atualizar();
 }
 
+export function renderNomesExamesTVForm(container, ficha, nomeTVPadrao) {
+    const selecionados = todosExames().filter(item => ficha.exames?.[item.id] === true);
+    const campos = selecionados.map(item => {
+        const nomePadrao = nomeTVPadrao(ficha, item);
+        if (nomePadrao == null) return '';
+        return `
+            <div class="sv-tv-nome-item">
+                <strong>${esc(nomeExame(ficha, item))}</strong>
+                <label for="nome-tv-${item.id}">Nome do Exame para aparecer na TV</label>
+                <input type="text" id="nome-tv-${item.id}" data-nome-tv="${item.id}" data-nome-tv-padrao="${esc(nomePadrao)}" value="${esc(ficha.nomesExamesTV?.[item.id] || nomePadrao)}" aria-label="Nome do Exame para aparecer na TV — ${esc(nomeExame(ficha, item))}">
+            </div>`;
+    }).filter(Boolean);
+
+    container.innerHTML = campos.length
+        ? campos.join('')
+        : '<p class="sv-dica">Marque um exame integrado ao Mural para editar o nome que aparece na TV.</p>';
+}
+
+export function coletarNomesExamesTVForm(container) {
+    const nomesExamesTV = {};
+    container.querySelectorAll('[data-nome-tv]').forEach(input => {
+        const nomeInformado = input.value.trim();
+        if (nomeInformado && nomeInformado !== input.dataset.nomeTvPadrao) {
+            nomesExamesTV[input.dataset.nomeTv] = nomeInformado;
+        }
+    });
+    return nomesExamesTV;
+}
+
 export function coletarExamesForm(container) {
     const exames = {};
     const examesOutros = {};
-    const nomesExamesTV = {};
     todosExames().forEach(i => {
         exames[i.id] = !!container.querySelector(`[data-exame="${i.id}"]`)?.checked; // booleano por exame
         if (i.outro) examesOutros[i.id] = (container.querySelector(`[data-outro="${i.id}"]`)?.value || '').trim();
-        const nomeTV = container.querySelector(`[data-nome-tv="${i.id}"]`);
-        const nomeInformado = nomeTV?.value.trim();
-        if (nomeInformado && nomeInformado !== nomeTV.dataset.nomeTvPadrao) {
-            nomesExamesTV[i.id] = nomeInformado;
-        }
     });
     const vt = container.querySelector('#vacina-tratamentos')?.value;
     return {
         exames,
         examesOutros,
-        nomesExamesTV,
         vacinaTratamentos: exames.vacina_papilomatose && vt !== '' ? Number(vt) : null
     };
 }

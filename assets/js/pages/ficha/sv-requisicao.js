@@ -1,7 +1,8 @@
 // Etapa 1 — a recepção preenche a requisição (nova ficha) ou corrige uma ficha existente (?id=PROTOCOLO).
 import {
     exigirLogin, proximoProtocolo, registrarProtocoloUsado, hojeISO, mostrarAviso, usuarioArmazenado,
-    renderExamesForm, coletarExamesForm, renderVNForm, coletarVNForm,
+    renderExamesForm, coletarExamesForm, renderNomesExamesTVForm, coletarNomesExamesTVForm,
+    renderVNForm, coletarVNForm,
     renderCobrancaForm, coletarCobrancaForm, normalizarProtocolo
 } from "./sv-comum.js";
 import { obterFicha, criarFicha, atualizarFicha, renomearFicha, migrarFichasLocais, STATUS } from "../../utils/svFichasDB.js";
@@ -47,6 +48,7 @@ function formatarCelular(v) {
 }
 
 function preencher(f) {
+    fichaAtual = f;
     $('protocolo').value = f.protocolo || '';
     $('data-entrada').value = f.identificacao?.dataEntrada || hojeISO();
     $('recebido-por').value = f.identificacao?.recebidoPor || ''; // nunca preenche com o usuário logado
@@ -68,12 +70,27 @@ function preencher(f) {
     $('am-historico').value = f.amostras?.historico || '';
     $('am-observacoes').value = f.amostras?.observacoes || '';
 
-    renderExamesForm($('exames'), f, nomeExameTVPadraoDaFicha);
+    renderExamesForm($('exames'), f);
     renderVNForm($('vn'), f, $('am-identificacao').value);
     renderCobrancaForm($('cobranca'), f.cobranca || {});
 }
 
+function atualizarEditorNomesTV() {
+    const painel = $('nomes-exames-tv');
+    const nomesAtuais = painel.dataset.carregado === 'true'
+        ? coletarNomesExamesTVForm(painel)
+        : (fichaAtual.nomesExamesTV || {});
+    const dadosAtuais = {
+        ...fichaAtual,
+        ...coletarExamesForm($('exames')),
+        nomesExamesTV: nomesAtuais
+    };
+    renderNomesExamesTVForm(painel, dadosAtuais, nomeExameTVPadraoDaFicha);
+    painel.dataset.carregado = 'true';
+}
+
 function coletar() {
+    const painelNomesTV = $('nomes-exames-tv');
     return {
         identificacao: {
             dataEntrada: $('data-entrada').value,
@@ -103,6 +120,9 @@ function coletar() {
             observacoes: $('am-observacoes').value.trim()
         },
         ...coletarExamesForm($('exames')),
+        nomesExamesTV: painelNomesTV.dataset.carregado === 'true'
+            ? coletarNomesExamesTVForm(painelNomesTV)
+            : (fichaAtual.nomesExamesTV || {}),
         vn: coletarVNForm($('vn')),
         cobranca: coletarCobrancaForm($('cobranca'))
     };
@@ -237,8 +257,18 @@ $('protocolo').addEventListener('blur', () => {
 // Ao mudar sorologias, refaz as tabelas de VN mantendo o que já foi digitado
 document.addEventListener('exames-alterados', () => {
     if (!$('vn').childElementCount && !$('exames').childElementCount) return;
+    if (!$('nomes-exames-tv').hidden) atualizarEditorNomesTV();
     const parcial = { ...coletarExamesForm($('exames')), vn: coletarVNForm($('vn')) };
     renderVNForm($('vn'), parcial, $('am-identificacao').value);
+});
+
+$('btn-editar-nomes-tv').addEventListener('click', evento => {
+    const painel = $('nomes-exames-tv');
+    const abrir = painel.hidden;
+    if (abrir) atualizarEditorNomesTV();
+    painel.hidden = !abrir;
+    evento.currentTarget.setAttribute('aria-expanded', String(abrir));
+    if (abrir) painel.querySelector('[data-nome-tv]')?.focus();
 });
 
 $('form-requisicao').addEventListener('submit', salvar);
