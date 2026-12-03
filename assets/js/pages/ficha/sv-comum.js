@@ -411,9 +411,10 @@ export function registrarProtocoloUsado(protocolo) {
 // ------------------------------------------------------------------
 
 // Exames solicitados (checkboxes) — etapa 1
-export function renderExamesForm(container, ficha = {}) {
+export function renderExamesForm(container, ficha = {}, nomeTVPadrao = null) {
     const exames = ficha.exames || {};
     const outros = ficha.examesOutros || {};
+    const itens = todosExames();
     let secaoAtual = null;
     container.innerHTML = GRUPOS_EXAMES.map(g => {
         const cabecalhoSecao = g.secao && g.secao !== secaoAtual ? `<h3 class="sv-secao-exames">${esc(g.secao)}</h3>` : '';
@@ -422,14 +423,22 @@ export function renderExamesForm(container, ficha = {}) {
         <fieldset class="sv-grupo-exames" data-grupo="${g.id}">
             <legend>${esc(g.titulo)}</legend>
             <div class="sv-exames-grid">
-                ${g.itens.map(i => `
+                ${g.itens.map(i => {
+                    const nomePadrao = nomeTVPadrao?.(ficha, i);
+                    return `
                     <div class="sv-exame ${exames[i.id] ? 'marcado' : ''} ${i.outro && !g.secao ? 'sv-exame-com-outro' : ''} ${i.nome.length > 28 ? 'sv-exame-longo' : ''}">
                         <label for="ex-${i.id}">
                             <input type="checkbox" id="ex-${i.id}" data-exame="${i.id}" ${exames[i.id] ? 'checked' : ''}>
                             <span class="sv-exame-nome">${esc(i.nome)}</span>
                         </label>
                         ${i.outro ? `<input type="text" class="sv-exame-outro" data-outro="${i.id}" placeholder="${g.secao ? 'Detalhar' : 'Especificar'}" value="${esc(outros[i.id] || '')}" aria-label="${esc(g.titulo)} - ${esc(i.nome)}: detalhar">` : ''}
-                    </div>`).join('')}
+                        ${nomePadrao != null ? `
+                            <div class="sv-exame-tv" data-nome-tv-wrap="${i.id}" ${exames[i.id] ? '' : 'hidden'}>
+                                <label for="nome-tv-${i.id}">Nome do Exame para aparecer na TV</label>
+                                <input type="text" id="nome-tv-${i.id}" data-nome-tv="${i.id}" data-nome-tv-padrao="${esc(nomePadrao)}" value="${esc(ficha.nomesExamesTV?.[i.id] || nomePadrao)}" aria-label="Nome do Exame para aparecer na TV — ${esc(i.nome)}">
+                            </div>` : ''}
+                    </div>`;
+                }).join('')}
             </div>
             ${g.id === 'vacina' ? `
                 <div class="sv-campo sv-extra" data-mostrar-se="vacina_papilomatose">
@@ -447,7 +456,26 @@ export function renderExamesForm(container, ficha = {}) {
             const cb = container.querySelector(`[data-exame="${el.dataset.mostrarSe}"]`);
             el.hidden = !cb?.checked;
         });
+        container.querySelectorAll('[data-nome-tv-wrap]').forEach(el => {
+            const cb = container.querySelector(`[data-exame="${el.dataset.nomeTvWrap}"]`);
+            el.hidden = !cb?.checked;
+        });
         container.dispatchEvent(new CustomEvent('exames-alterados', { bubbles: true }));
+    };
+    const atualizarNomesTV = () => {
+        if (!nomeTVPadrao) return;
+        const examesOutrosAtuais = { ...outros };
+        container.querySelectorAll('[data-outro]').forEach(input => {
+            examesOutrosAtuais[input.dataset.outro] = input.value.trim();
+        });
+        const fichaAtual = { ...ficha, examesOutros: examesOutrosAtuais };
+        container.querySelectorAll('[data-nome-tv]').forEach(input => {
+            const item = itens.find(exame => exame.id === input.dataset.nomeTv);
+            const nomePadrao = item && nomeTVPadrao(fichaAtual, item);
+            if (nomePadrao == null) return;
+            if (input.value.trim() === input.dataset.nomeTvPadrao) input.value = nomePadrao;
+            input.dataset.nomeTvPadrao = nomePadrao;
+        });
     };
     container.addEventListener('change', atualizar);
     // Digitar em "Outro" marca o exame automaticamente
@@ -455,6 +483,7 @@ export function renderExamesForm(container, ficha = {}) {
         inp.addEventListener('input', () => {
             const cb = container.querySelector(`[data-exame="${inp.dataset.outro}"]`);
             if (inp.value.trim() && !cb.checked) { cb.checked = true; }
+            atualizarNomesTV();
             atualizar();
         });
     });
@@ -464,14 +493,21 @@ export function renderExamesForm(container, ficha = {}) {
 export function coletarExamesForm(container) {
     const exames = {};
     const examesOutros = {};
+    const nomesExamesTV = {};
     todosExames().forEach(i => {
         exames[i.id] = !!container.querySelector(`[data-exame="${i.id}"]`)?.checked; // booleano por exame
         if (i.outro) examesOutros[i.id] = (container.querySelector(`[data-outro="${i.id}"]`)?.value || '').trim();
+        const nomeTV = container.querySelector(`[data-nome-tv="${i.id}"]`);
+        const nomeInformado = nomeTV?.value.trim();
+        if (nomeInformado && nomeInformado !== nomeTV.dataset.nomeTvPadrao) {
+            nomesExamesTV[i.id] = nomeInformado;
+        }
     });
     const vt = container.querySelector('#vacina-tratamentos')?.value;
     return {
         exames,
         examesOutros,
+        nomesExamesTV,
         vacinaTratamentos: exames.vacina_papilomatose && vt !== '' ? Number(vt) : null
     };
 }

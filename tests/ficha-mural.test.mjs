@@ -8,6 +8,7 @@ import {
   resultadoFichaParaMural,
   resultadosDoMural,
   sincronizarTarefasDaFicha,
+  nomeExameTVPadraoDaFicha,
   tarefaParaExame
 } from '../assets/js/pages/ficha/sv-mural.js';
 
@@ -57,6 +58,12 @@ test('a ficha associa os exames de sorologia e mantém SN selecionável para res
   for (const [id, extras, esperado] of casos) {
     assert.deepEqual(tarefaParaExame(ficha([id], extras), item(id)), esperado, id);
   }
+});
+
+test('a requisição usa o rótulo atual da TV como padrão para cada exame integrado', () => {
+  assert.equal(nomeExameTVPadraoDaFicha(ficha(['sorologia_bvdv']), item('sorologia_bvdv')), 'SN BVDV');
+  assert.equal(nomeExameTVPadraoDaFicha(ficha(['raiva_imunofluorescencia']), item('raiva_imunofluorescencia')), 'IFA- RAIVA');
+  assert.equal(nomeExameTVPadraoDaFicha(ficha(['aborto_virus_pcr']), item('aborto_virus_pcr')), null);
 });
 
 test('as variações PCR, RT-PCR, painéis, raiva, ELISA, isolamento e vacina são tipadas', () => {
@@ -349,6 +356,7 @@ test('uma identificação personalizada da ficha é preservada nas tarefas integ
   globalThis.__fakeFirestoreData.clear();
   const dadosFicha = ficha(['elisa_bvdv_pi_antigeno'], {
     protocolo: 'LOTE-A12',
+    nomesExamesTV: { elisa_bvdv_pi_antigeno: 'ELISA BVDV personalizado' },
     identificacao: { dataEntrada: '2026-12-01' }
   });
 
@@ -359,6 +367,7 @@ test('uma identificação personalizada da ficha é preservada nas tarefas integ
   assert.equal(resultado.criadas, 1);
   assert.equal(tarefa.id, 'LOTE-A12');
   assert.equal(tarefa.fichaSV, 'LOTE-A12');
+  assert.equal(tarefa.nomeExameTV, 'ELISA BVDV personalizado');
 });
 
 test('exames incluídos no Mural por agentes diferentes retornam ao mesmo protocolo sem misturar alvos', () => {

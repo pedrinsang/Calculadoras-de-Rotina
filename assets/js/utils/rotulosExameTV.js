@@ -12,6 +12,8 @@ export function exameRaivaImunofluorescencia(tarefa) {
 }
 
 export function nomeExame(tarefa) {
+  const personalizado = String(tarefa?.nomeExameTV || '').trim();
+  if (personalizado) return personalizado;
   if (exameRaivaImunofluorescencia(tarefa)) return 'IFA- RAIVA';
   const limparNome = valor => String(valor || '').trim().replace(/^Outros\s*:\s*/i, '');
   const ficha = limparNome(tarefa.exameFichaNome);
@@ -42,6 +44,8 @@ export function nomeExame(tarefa) {
 }
 
 export function nomesExame(tarefa) {
+  const personalizado = String(tarefa?.nomeExameTV || '').trim();
+  if (personalizado) return [personalizado];
   const texto = [tarefa.tipo, tarefa.subTipo, tarefa.alvo, tarefa.exameFichaNome].filter(Boolean).join(' ');
   if (!/BVDV/i.test(texto) || !/(?:BoHV\s*-?\s*1|IBR)/i.test(texto)) return [nomeExame(tarefa)];
   if (String(tarefa.tipo || '').toUpperCase().startsWith('SN')) return ['SN BVDV', 'SN BoHV-1/IBR'];

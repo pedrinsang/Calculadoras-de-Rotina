@@ -29,6 +29,20 @@ test('a TV distingue painéis combinados SN e PCR sem perder a identificação d
   ]);
 });
 
+test('um nome de exame personalizado substitui o rótulo automático na TV', () => {
+  assert.equal(nomeExame({
+    tipo: 'RAIVA',
+    exameFicha: 'raiva_imunofluorescencia',
+    nomeExameTV: 'Teste personalizado 2'
+  }), 'Teste personalizado 2');
+  assert.deepEqual(nomesExame({
+    tipo: 'MOLECULAR',
+    subTipo: 'PCR',
+    alvo: 'BVDV + BoHV-1',
+    nomeExameTV: 'PCR combinado personalizado'
+  }), ['PCR combinado personalizado']);
+});
+
 test('rótulos de PCR e imunofluorescência de raiva preservam o comportamento anterior', () => {
   assert.equal(ehPCR({ tipo: 'MOLECULAR', subTipo: 'RT-PCR' }), true);
   assert.equal(nomeExame({ tipo: 'MOLECULAR', subTipo: 'PCR', alvo: 'BVDV' }), 'MOLECULAR — PCR — BVDV');

@@ -18,6 +18,7 @@ import { calcularDataPrazo, parseDateInputLocal } from "../../utils/prazosMural.
 import { idDoc } from "../../utils/svFichasDB.js";
 import { examesDoLaudo, nomeExame, separarIdentificacoes, amostrasDaVN, resultadoGeral } from "./sv-comum.js";
 import { normalizarAlvoPCR, separarAlvosPCR } from "../../utils/alvosPCR.js";
+import { nomesExame as nomesExameTV } from "../../utils/rotulosExameTV.js";
 
 // ------------------------------------------------------------------
 // Exame da ficha -> tarefa do Mural
@@ -60,6 +61,22 @@ export function tarefaParaExame(ficha, item) {
     if (grupo === 'rtpcr') return { tipo: 'MOLECULAR', subTipo: 'RT-PCR', alvo: item.outro ? (outro || null) : item.nome };
     // Investigação de abortos e demais itens: sem tarefa automática
     return null;
+}
+
+export function nomeExameTVPadraoDaFicha(ficha, item) {
+    const exame = tarefaParaExame(ficha, item);
+    if (!exame) return null;
+    return nomesExameTV({
+        ...exame,
+        exameFicha: item.id,
+        exameFichaNome: nomeExame(ficha, item)
+    }).join(' / ');
+}
+
+function nomeExameTVPersonalizadoDaFicha(ficha, item) {
+    const idOriginal = item.exameOriginalId || item.id;
+    const informado = ficha?.nomesExamesTV?.[item.id] || ficha?.nomesExamesTV?.[idOriginal];
+    return String(informado || '').trim() || null;
 }
 
 // Para tarefas antigas/criadas à mão (sem exameFicha): descobre a qual exame da ficha pertencem
@@ -223,6 +240,7 @@ export async function sincronizarTarefasDaFicha(ficha, usuario = {}) {
             fichaSV: protocolo,
             exameFicha: primeiroExame.item.id,
             exameFichaNome: nomeExame(ficha, primeiroExame.item),
+            nomeExameTV: nomeExameTVPersonalizadoDaFicha(ficha, primeiroExame.item),
             alvo: primeiroExame.alvo.alvo,
             atualizadoEm: Timestamp.now()
         };
@@ -267,7 +285,8 @@ export async function sincronizarTarefasDaFicha(ficha, usuario = {}) {
             siglaResponsavel: usuario.sigla || 'N/A',
             fichaSV: protocolo,
             exameFicha: item.id,
-            exameFichaNome: nomeExame(ficha, item)
+            exameFichaNome: nomeExame(ficha, item),
+            nomeExameTV: nomeExameTVPersonalizadoDaFicha(ficha, item)
         };
         const referencia = doc(collection(db, 'tarefas'));
         await gravarComAuditoria({
@@ -310,6 +329,7 @@ export async function sincronizarTarefasDaFicha(ficha, usuario = {}) {
             subTipo: alvoAtual.subTipo,
             alvo: alvoAtual.alvo,
             exameFichaNome: item ? nomeExame(ficha, item.item) : (t.exameFichaNome || null),
+            nomeExameTV: item ? nomeExameTVPersonalizadoDaFicha(ficha, item.item) : null,
             atualizadoEm: Timestamp.now()
         };
         await gravarComAuditoria({

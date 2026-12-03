@@ -5,7 +5,11 @@ import {
     renderCobrancaForm, coletarCobrancaForm, normalizarProtocolo
 } from "./sv-comum.js";
 import { obterFicha, criarFicha, atualizarFicha, renomearFicha, migrarFichasLocais, STATUS } from "../../utils/svFichasDB.js";
-import { sincronizarTarefasDaFicha, renomearTarefasDaFicha } from "./sv-mural.js";
+import {
+    nomeExameTVPadraoDaFicha,
+    sincronizarTarefasDaFicha,
+    renomearTarefasDaFicha
+} from "./sv-mural.js";
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -64,7 +68,7 @@ function preencher(f) {
     $('am-historico').value = f.amostras?.historico || '';
     $('am-observacoes').value = f.amostras?.observacoes || '';
 
-    renderExamesForm($('exames'), f);
+    renderExamesForm($('exames'), f, nomeExameTVPadraoDaFicha);
     renderVNForm($('vn'), f, $('am-identificacao').value);
     renderCobrancaForm($('cobranca'), f.cobranca || {});
 }
