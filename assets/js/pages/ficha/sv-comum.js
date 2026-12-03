@@ -358,8 +358,9 @@ export function formatarProtocolo(numero, anoSufixo) {
 
 export function normalizarProtocolo(valor) {
     const texto = String(valor || '').trim();
+    if (!texto) return null;
     const correspondencia = texto.match(/^SV\s*(\d{1,4})\s*\/\s*(\d{2})$/i);
-    if (!correspondencia) return null;
+    if (!correspondencia) return texto;
     return `SV ${String(parseInt(correspondencia[1], 10)).padStart(2, '0')}/${correspondencia[2]}`;
 }
 

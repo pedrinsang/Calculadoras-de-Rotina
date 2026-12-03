@@ -22,9 +22,11 @@ export const STATUS = {
 
 const COLECAO = 'fichasSV';
 
-// "/" não é permitido em IDs de documento: "SV 07/26" -> "SV 07-26"
+// Mantém os IDs antigos de SV e codifica IDs personalizados sem colisões ou barras.
 export function idDoc(protocolo) {
-    return String(protocolo).trim().replace(/\//g, '-');
+    const valor = String(protocolo).trim();
+    if (/^SV\s*\d{1,4}\s*\/\s*\d{2}$/i.test(valor)) return valor.replace(/\//g, '-');
+    return `custom-${encodeURIComponent(valor)}`;
 }
 
 function refFicha(protocolo) {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { todosExames, examesDoLaudo } from '../assets/js/pages/ficha/sv-comum.js';
+import { todosExames, examesDoLaudo, normalizarProtocolo } from '../assets/js/pages/ficha/sv-comum.js';
+import { idDoc } from '../assets/js/utils/svFichasDB.js';
 import {
   amostrasEditaveisDoMural,
   fichaComResultadosDoMural,
@@ -20,6 +21,14 @@ const ficha = (ids, extras = {}) => ({
   exames: Object.fromEntries(ids.map(id => [id, true])),
   amostras: { identificacao: 'A-1; A-2' },
   ...extras
+});
+
+test('a identificação aceita texto livre e mantém a normalização dos protocolos SV', () => {
+  assert.equal(normalizarProtocolo(' sv 3/26 '), 'SV 03/26');
+  assert.equal(normalizarProtocolo('Amostra-X12'), 'Amostra-X12');
+  assert.equal(normalizarProtocolo(''), null);
+  assert.equal(idDoc('SV 03/26'), 'SV 03-26');
+  assert.notEqual(idDoc('LOTE/A-12'), idDoc('LOTE-A-12'));
 });
 
 test('todos os exames do catálogo com integração automática geram uma tarefa', () => {
@@ -334,6 +343,22 @@ test('um caso com vários exames gera tarefas separadas e não duplica ao sincro
     .filter(([chave]) => chave.startsWith('tarefas/'));
   assert.equal(segunda.criadas, 0);
   assert.equal(tarefas.length, ids.length);
+});
+
+test('uma identificação personalizada da ficha é preservada nas tarefas integradas ao Mural', async () => {
+  globalThis.__fakeFirestoreData.clear();
+  const dadosFicha = ficha(['elisa_bvdv_pi_antigeno'], {
+    protocolo: 'LOTE-A12',
+    identificacao: { dataEntrada: '2026-12-01' }
+  });
+
+  const resultado = await sincronizarTarefasDaFicha(dadosFicha);
+  const tarefa = [...globalThis.__fakeFirestoreData.entries()]
+    .find(([chave]) => chave.startsWith('tarefas/'))?.[1];
+
+  assert.equal(resultado.criadas, 1);
+  assert.equal(tarefa.id, 'LOTE-A12');
+  assert.equal(tarefa.fichaSV, 'LOTE-A12');
 });
 
 test('exames incluídos no Mural por agentes diferentes retornam ao mesmo protocolo sem misturar alvos', () => {

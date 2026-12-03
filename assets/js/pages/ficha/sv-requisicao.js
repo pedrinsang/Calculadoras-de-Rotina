@@ -109,7 +109,7 @@ async function validar(dados) {
     const protocoloNormalizado = normalizarProtocolo($('protocolo').value);
     if (!protocoloNormalizado) {
         $('protocolo').focus();
-        mostrarAviso('Informe o protocolo no formato SV 01/26.', 'erro');
+        mostrarAviso('Informe a identificação do protocolo.', 'erro');
         return false;
     }
     $('protocolo').value = protocoloNormalizado;
@@ -172,6 +172,7 @@ async function salvar(e) {
                     break;
                 } catch (err) {
                     if (err?.name !== 'ConstraintError' || tentativa >= 5) throw err;
+                    if (!/^SV \d{2,4}\/\d{2}$/.test(protocoloInformado)) throw err;
                     protocolo = await proximoProtocolo();
                     novo.protocolo = protocolo;
                     novo.identificacao.protocolo = protocolo;

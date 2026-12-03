@@ -52,8 +52,6 @@ const firestoreStub = `
 const mocks = new Map([
   [new URL('../assets/js/firebase.js', import.meta.url).href,
     'export const db = {}; export const auth = {};'],
-  [new URL('../assets/js/utils/svFichasDB.js', import.meta.url).href,
-    'export const idDoc = value => String(value); export const listarFichas = async () => [];'],
   [new URL('../assets/js/utils/auditoria.js', import.meta.url).href, `
     export const anexarEventoAuditoria = async () => {};
     export const criarEventoAuditoria = async () => {};
