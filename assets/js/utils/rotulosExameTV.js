@@ -82,7 +82,7 @@ export function ordenarGruposPorChegada(grupos) {
 
 export function paginarGruposTV(grupos, pagina, itensPorPagina) {
   const tamanho = Math.max(1, Math.floor(Number(itensPorPagina) || 1));
-  const totalPaginas = Math.ceil(grupos.length / tamanho);
+  const totalPaginas = calcularTotalPaginasTV(grupos, tamanho);
   const atual = totalPaginas
     ? ((Math.floor(Number(pagina) || 0) % totalPaginas) + totalPaginas) % totalPaginas
     : 0;
@@ -93,12 +93,6 @@ export function paginarGruposTV(grupos, pagina, itensPorPagina) {
   };
 }
 
-export function escalaConteudoTV(protocolo, quantidadeExames, quantidadeAmostras) {
-  const complexidade = Math.max(
-    1,
-    Math.max(0, Number(quantidadeExames) || 0) / 4,
-    String(protocolo || '').length / 22,
-    Math.max(0, Number(quantidadeAmostras) || 0) / 6
-  );
-  return Math.max(0.62, Math.round((1 / Math.sqrt(complexidade)) * 100) / 100);
+function calcularTotalPaginasTV(grupos, tamanho) {
+  return Math.ceil(grupos.length / tamanho);
 }

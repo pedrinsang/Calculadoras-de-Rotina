@@ -3,7 +3,6 @@
 import { collection, query, where, onSnapshot, Timestamp } from "https://www.gstatic.com/firebasejs/11.4.0/firebase-firestore.js";
 import { db } from "../firebase.js";
 import { observarFichas, STATUS } from "../utils/svFichasDB.js";
-import { escalaConteudoTV } from "../../../assets/js/utils/rotulosExameTV.js";
 
 const LINHAS = 7;
 const EMITIDOS = 4;
@@ -12,6 +11,7 @@ const DIAS_EMITIDOS = 7;
 const estado = { tarefas: [], historico: [], fichas: [] };
 let paginaTV = 0;
 let totalPaginasTV = 0;
+let linhasPorPaginaTV = LINHAS;
 const $ = id => document.getElementById(id);
 const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
@@ -149,11 +149,11 @@ function prazoHtml(prazo, t) {
 
 function desenharLista(lista) {
   const el = $('tv-lista');
-  el.style.setProperty('--linhas', LINHAS);
+  el.style.setProperty('--linhas', linhasPorPaginaTV);
   $('tv-pag').textContent = lista.length ? `${lista.length} no total` : '';
 
   if (!lista.length) {
-    document.documentElement.style.setProperty('--escala-tv', 1);
+    linhasPorPaginaTV = LINHAS;
     $('tv-lista').innerHTML = '<li class="tv-vazio"><i class="bi bi-check2-circle"></i>Nenhum exame pendente</li>';
     return;
   }
@@ -172,19 +172,14 @@ function desenharLista(lista) {
     t: {
       ...grupo.t,
       examesAgrupados: textoLista(grupo.exames),
-      quantidade: grupo.quantidade || null,
-      quantidadeExamesTV: grupo.exames.size
+      quantidade: grupo.quantidade || null
     },
     prazo: grupo.prazo
   }));
-  document.documentElement.style.setProperty('--escala-tv', Math.min(
-    1,
-    ...linhas.map(({ t }) => escalaConteudoTV(t.protocoloTV, t.quantidadeExamesTV, t.quantidade))
-  ));
   el.style.setProperty('--escala-linha', 1);
-  totalPaginasTV = Math.ceil(linhas.length / LINHAS);
+  totalPaginasTV = Math.ceil(linhas.length / linhasPorPaginaTV);
   paginaTV = totalPaginasTV ? paginaTV % totalPaginasTV : 0;
-  const linhasPagina = linhas.slice(paginaTV * LINHAS, (paginaTV + 1) * LINHAS);
+  const linhasPagina = linhas.slice(paginaTV * linhasPorPaginaTV, (paginaTV + 1) * linhasPorPaginaTV);
   $('tv-pag').textContent = linhas.length
     ? totalPaginasTV > 1 ? `${paginaTV + 1}/${totalPaginasTV} · ${linhas.length} no total` : `${linhas.length} no total`
     : '';
@@ -204,8 +199,17 @@ function desenharLista(lista) {
       ${prazoHtml(prazo, t)}
     </li>`;
   }).join('');
-  for (let i = linhasPagina.length; i < LINHAS; i++) h += '<li class="tv-linha vazia"></li>';
+  for (let i = linhasPagina.length; i < linhasPorPaginaTV; i++) h += '<li class="tv-linha vazia"></li>';
   $('tv-lista').innerHTML = h;
+  requestAnimationFrame(() => {
+    const overflow = [...el.querySelectorAll('.tv-linha:not(.vazia)')]
+      .some(linha => linha.scrollHeight > linha.clientHeight + 1);
+    if (!overflow || linhasPorPaginaTV <= 1) return;
+    const primeiroIndice = paginaTV * linhasPorPaginaTV;
+    linhasPorPaginaTV--;
+    paginaTV = Math.floor(primeiroIndice / linhasPorPaginaTV);
+    desenharLista(lista);
+  });
 }
 
 setInterval(() => {

@@ -3,7 +3,7 @@ import test from 'node:test';
 import {
   ehPCR, exameRaivaImunofluorescencia, identificacoesAmostrasTV,
   nomeExame, nomesExame, ordenarGruposPorChegada, paginarGruposTV,
-  protocoloTarefaTV, escalaConteudoTV
+  protocoloTarefaTV
 } from '../assets/js/utils/rotulosExameTV.js';
 
 test('a TV mostra o exame de soroneutralização BoHV-1/IBR com o prefixo SN', () => {
@@ -94,8 +94,10 @@ test('a TV exibe exatamente o protocolo informado na ficha ou na tarefa', () => 
   assert.equal(protocoloTarefaTV({ id: 'Coleta especial #4' }), 'Coleta especial #4');
 });
 
-test('a TV calcula uma escala uniforme para conjuntos com conteúdo denso', () => {
-  assert.equal(escalaConteudoTV('SV 224/26', 3, 2), 1);
-  assert.ok(escalaConteudoTV('Protocolo de amostra complementar 2026', 9, 8) < 1);
-  assert.equal(escalaConteudoTV('protocolo extremamente longo '.repeat(8), 20, 20), 0.62);
+test('a paginação da TV permite dar mais altura a linhas com conteúdo denso', () => {
+  const grupos = Array.from({ length: 10 }, (_, indice) => ({ protocolo: `SV ${indice + 220}/26` }));
+
+  assert.equal(paginarGruposTV(grupos, 0, 7).totalPaginas, 2);
+  assert.equal(paginarGruposTV(grupos, 0, 4).totalPaginas, 3);
+  assert.equal(paginarGruposTV(grupos, 0, 4).itens.length, 4);
 });

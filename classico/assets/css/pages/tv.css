@@ -1,6 +1,6 @@
 /* TV da sala de diagnóstico — tela fixa, sempre escura (leitura a distância), sem rolagem.
    Tudo em rem; 1rem = 1/96 da largura da tela (20px em 1920px). */
-html { --escala-tv: 1; font-size: max(11px, calc(100vw / 96 * var(--escala-tv))); }
+html { font-size: max(11px, calc(100vw / 96)); }
 
 body.tv {
   --f: #eef3ef; --c: #ffffff; --c2: #f5f8f6; --l: #dfe8e2;
