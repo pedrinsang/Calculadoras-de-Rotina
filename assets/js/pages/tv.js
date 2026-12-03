@@ -6,7 +6,7 @@ import { observarFichas, STATUS } from "../utils/svFichasDB.js";
 import {
   ehPCR, exameRaivaImunofluorescencia, identificacoesAmostrasTV,
   nomeExame, nomesExame, ordenarGruposPorChegada, paginarGruposTV,
-  protocoloTarefaTV, escalaLinhaTV
+  protocoloTarefaTV, escalaConteudoTV
 } from "../utils/rotulosExameTV.js";
 
 const LINHAS = 7;
@@ -161,9 +161,15 @@ function desenharLista(lista) {
     : '';
 
   if (!linhas.length) {
+    document.documentElement.style.setProperty('--escala-tv', 1);
     $('tv-lista').innerHTML = '<li class="tv-vazio"><i class="bi bi-check2-circle"></i>Nenhum exame pendente</li>';
     return;
   }
+  document.documentElement.style.setProperty('--escala-tv', Math.min(
+    1,
+    ...linhas.map(grupo => escalaConteudoTV(grupo.protocolo, grupo.tarefas.length, grupo.amostras.length))
+  ));
+  el.style.setProperty('--escala-linha', 1);
   const hoje = dia0(new Date());
   let h = pagina.itens.map(({ protocolo, tarefas, prazo, quantidade, chegada, amostras }) => {
     const n = prazo ? Math.round((dia0(prazo) - hoje) / 864e5) : 99;
@@ -176,8 +182,7 @@ function desenharLista(lista) {
         if (nome && !exames.has(chave)) exames.set(chave, { nome, estado, cor: area(t, nome).cor, pcr: ehPCR(t) });
       });
     });
-    const escala = escalaLinhaTV(protocolo, exames.size, amostras.length);
-    return `<li class="tv-linha ${urg}" style="--cor:${tarefas.length ? area(tarefas[0]).cor : '#8b9b91'};--escala-linha:${escala}">
+    return `<li class="tv-linha ${urg}" style="--cor:${tarefas.length ? area(tarefas[0]).cor : '#8b9b91'}">
       <span class="tv-prot" title="${esc(protocolo || '—')}">${esc(protocolo || '—')}</span>
       <span class="tv-exame">${[...exames.values()].map(e => `<span class="tv-exame-item${e.pcr ? ' tv-exame-item--pcr' : ''}" style="--cor:${e.cor}"><b>${esc(e.nome)}</b><small>${esc(e.estado)}</small></span>`).join('')}</span>
       <span class="tv-chegada">${chegada ? dd(chegada) : '—'}</span>
@@ -189,17 +194,6 @@ function desenharLista(lista) {
   }).join('');
   for (let i = pagina.itens.length; i < LINHAS; i++) h += '<li class="tv-linha vazia"></li>';
   $('tv-lista').innerHTML = h;
-  requestAnimationFrame(() => ajustarEscalaLinhas(el));
-}
-
-function ajustarEscalaLinhas(lista) {
-  lista.querySelectorAll('.tv-linha:not(.vazia)').forEach(linha => {
-    let escala = Number(linha.style.getPropertyValue('--escala-linha')) || 1;
-    while (linha.scrollHeight > linha.clientHeight + 1 && escala > 0.62) {
-      escala = Math.max(0.62, Math.round((escala - 0.05) * 100) / 100);
-      linha.style.setProperty('--escala-linha', escala);
-    }
-  });
 }
 
 setInterval(() => {

@@ -93,7 +93,7 @@ export function paginarGruposTV(grupos, pagina, itensPorPagina) {
   };
 }
 
-export function escalaLinhaTV(protocolo, quantidadeExames, quantidadeAmostras) {
+export function escalaConteudoTV(protocolo, quantidadeExames, quantidadeAmostras) {
   const complexidade = Math.max(
     1,
     Math.max(0, Number(quantidadeExames) || 0) / 4,
