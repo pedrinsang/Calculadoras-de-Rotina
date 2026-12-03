@@ -72,3 +72,16 @@ export function ordenarGruposPorChegada(grupos) {
       String(a.protocolo || '').localeCompare(String(b.protocolo || ''), 'pt-BR', { numeric: true });
   });
 }
+
+export function paginarGruposTV(grupos, pagina, itensPorPagina) {
+  const tamanho = Math.max(1, Math.floor(Number(itensPorPagina) || 1));
+  const totalPaginas = Math.ceil(grupos.length / tamanho);
+  const atual = totalPaginas
+    ? ((Math.floor(Number(pagina) || 0) % totalPaginas) + totalPaginas) % totalPaginas
+    : 0;
+  return {
+    pagina: atual,
+    totalPaginas,
+    itens: grupos.slice(atual * tamanho, (atual + 1) * tamanho)
+  };
+}

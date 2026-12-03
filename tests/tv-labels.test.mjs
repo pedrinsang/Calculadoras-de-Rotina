@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   ehPCR, exameRaivaImunofluorescencia, identificacoesAmostrasTV,
-  nomeExame, nomesExame, ordenarGruposPorChegada
+  nomeExame, nomesExame, ordenarGruposPorChegada, paginarGruposTV
 } from '../assets/js/utils/rotulosExameTV.js';
 
 test('a TV mostra o exame de soroneutralização BoHV-1/IBR com o prefixo SN', () => {
@@ -73,4 +73,16 @@ test('a TV ordena os protocolos por chegada, deixando os sem data por último', 
   assert.deepEqual(ordenarGruposPorChegada(grupos).map(grupo => grupo.protocolo), [
     'SV 10/26', 'SV 12/26', 'SV 11/26'
   ]);
+});
+
+test('a paginação da TV percorre todos os protocolos e volta ao início', () => {
+  const grupos = Array.from({ length: 16 }, (_, indice) => ({ protocolo: `SV ${indice + 209}/26` }));
+
+  assert.deepEqual(paginarGruposTV(grupos, 0, 7), {
+    pagina: 0,
+    totalPaginas: 3,
+    itens: grupos.slice(0, 7)
+  });
+  assert.deepEqual(paginarGruposTV(grupos, 2, 7).itens, grupos.slice(14, 16));
+  assert.equal(paginarGruposTV(grupos, 3, 7).pagina, 0);
 });

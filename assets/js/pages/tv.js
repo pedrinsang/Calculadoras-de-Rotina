@@ -5,7 +5,7 @@ import { db } from "../firebase.js";
 import { observarFichas, STATUS } from "../utils/svFichasDB.js";
 import {
   ehPCR, exameRaivaImunofluorescencia, identificacoesAmostrasTV,
-  nomeExame, nomesExame, ordenarGruposPorChegada
+  nomeExame, nomesExame, ordenarGruposPorChegada, paginarGruposTV
 } from "../utils/rotulosExameTV.js";
 
 const LINHAS = 7;
@@ -13,6 +13,7 @@ const EMITIDOS = 4;
 const DIAS_EMITIDOS = 7;
 
 const estado = { tarefas: [], historico: [], fichas: [] };
+let paginaTV = 0;
 const $ = id => document.getElementById(id);
 const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
@@ -151,15 +152,20 @@ function desenharLista(lista) {
   el.style.setProperty('--linhas', LINHAS);
   el.style.setProperty('--escala-linha', 1);
   const linhas = agruparPorProtocolo(lista);
-  $('tv-pag').textContent = linhas.length ? `${linhas.length} no total` : '';
+  const pagina = paginarGruposTV(linhas, paginaTV, LINHAS);
+  paginaTV = pagina.pagina;
+  $('tv-pag').textContent = linhas.length
+    ? pagina.totalPaginas > 1
+      ? `${paginaTV + 1}/${pagina.totalPaginas} · ${linhas.length} no total`
+      : `${linhas.length} no total`
+    : '';
 
   if (!linhas.length) {
-    configurarRolagem(el, false);
     $('tv-lista').innerHTML = '<li class="tv-vazio"><i class="bi bi-check2-circle"></i>Nenhum exame pendente</li>';
     return;
   }
   const hoje = dia0(new Date());
-  let h = linhas.map(({ protocolo, tarefas, prazo, quantidade, chegada, amostras }) => {
+  let h = pagina.itens.map(({ protocolo, tarefas, prazo, quantidade, chegada, amostras }) => {
     const n = prazo ? Math.round((dia0(prazo) - hoje) / 864e5) : 99;
     const urg = n < 0 ? 'atrasada' : n === 0 ? 'hoje' : n <= 2 ? 'breve' : '';
     const exames = new Map();
@@ -180,36 +186,16 @@ function desenharLista(lista) {
       ${prazoHtml(prazo, tarefas[0] || {})}
     </li>`;
   }).join('');
-  for (let i = linhas.length; i < LINHAS; i++) h += '<li class="tv-linha vazia"></li>';
+  for (let i = pagina.itens.length; i < LINHAS; i++) h += '<li class="tv-linha vazia"></li>';
   $('tv-lista').innerHTML = h;
-  configurarRolagem(el, linhas.length > LINHAS);
 }
 
-let rolagemAutomatica = null;
-let pausaRolagem = null;
-function configurarRolagem(el, ativar) {
-  clearInterval(rolagemAutomatica);
-  clearTimeout(pausaRolagem);
-  rolagemAutomatica = null;
-  pausaRolagem = null;
-  el.classList.toggle('tem-rolagem', ativar);
-  el.scrollTop = 0;
-  if (!ativar) return;
-
-  rolagemAutomatica = setInterval(() => {
-    if (el.scrollHeight <= el.clientHeight) return;
-    const fim = el.scrollTop >= el.scrollHeight - el.clientHeight - 1;
-    if (fim) {
-      clearInterval(rolagemAutomatica);
-      pausaRolagem = setTimeout(() => {
-        el.scrollTop = 0;
-        configurarRolagem(el, true);
-      }, 3000);
-      return;
-    }
-    el.scrollTop += 0.35;
-  }, 40);
-}
+setInterval(() => {
+  const total = Math.ceil(agruparPorProtocolo(pendentes()).length / LINHAS);
+  if (total <= 1) { paginaTV = 0; return; }
+  paginaTV = (paginaTV + 1) % total;
+  desenharLista(pendentes());
+}, 10000);
 
 function desenharEmitidos() {
   const lista = emitidosRecentes();
