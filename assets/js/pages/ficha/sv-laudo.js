@@ -78,7 +78,7 @@ function linhaResultado(f, item, resultado) {
             <select aria-label="Resultado de ${esc(nome)}">
                 ${OPCOES_RESULTADO.map(o => `<option value="${esc(o)}" ${resultado.resultado === o ? 'selected' : ''}>${o ? esc(o) : 'Resultado…'}</option>`).join('')}
             </select>
-            <input type="text" placeholder="${adicional ? 'Observações' : 'Detalhes / valor / observação'}" value="${esc(adicional ? (item.observacoes || resultado.detalhe || '') : (resultado.detalhe || ''))}" aria-label="${adicional ? 'Observações' : 'Detalhes'} de ${esc(nome)}">
+            <input type="text" placeholder="${adicional ? 'Observações' : 'Detalhes / valor / observação'}" value="${esc(adicional ? (resultado.detalhe || item.observacoes || '') : (resultado.detalhe || ''))}" aria-label="${adicional ? 'Observações' : 'Detalhes'} de ${esc(nome)}">
             <div class="sv-resultado-amostras" hidden></div>
             <div class="sv-resultado-edicao" ${linhas.length ? '' : 'hidden'}>${linhas.map(linhaAmostraEditavel).join('')}</div>
         </div>`;
@@ -138,8 +138,7 @@ function coletarLaudo() {
         examesAdicionais: [...document.querySelectorAll('[data-adicional-id]')].map(el => ({
             id: el.dataset.adicionalId,
             exame: el.querySelector('[data-adicional-exame]').value.trim(),
-            identificacao: el.querySelector('[data-adicional-identificacao]').value.trim(),
-            observacoes: el.querySelector(':scope > input').value.trim()
+            identificacao: el.querySelector('[data-adicional-identificacao]').value.trim()
         })).filter(item => item.exame),
         exames: { ...examesEmEdicao },
         abortoTesteResultado: $('aborto-teste-resultado').value.trim(),

@@ -4,6 +4,7 @@ import {
   todosExames, examesDoLaudo, normalizarProtocolo, coletarNomesExamesTVForm
 } from '../assets/js/pages/ficha/sv-comum.js';
 import { idDoc } from '../assets/js/utils/svFichasDB.js';
+import { htmlFicha } from '../assets/js/pages/ficha/sv-impressao.js';
 import {
   amostrasEditaveisDoMural,
   fichaComResultadosDoMural,
@@ -451,6 +452,28 @@ test('exames personalizados são vinculados ao Mural e removidos da lista de tar
   const removida = await sincronizarTarefasDaFicha(dadosSemExame);
   assert.equal(removida.removidas, 1);
   assert.equal([...globalThis.__fakeFirestoreData.keys()].some(chave => chave.startsWith('tarefas/')), false);
+});
+
+test('a impressão mostra exame personalizado sem rótulo interno nem identificação repetida', () => {
+  const documento = htmlFicha(ficha([], {
+    laudo: {
+      examesAdicionais: [{ id: 'livre-2', exame: 'Imunofluorescencia', identificacao: 'Fígado' }],
+      resultados: {
+        'adicional_livre-2': {
+          resultado: 'Negativo',
+          detalhe: 'Sem lesões observadas',
+          amostras: [{ nome: 'Fígado – Imunofluorescencia', resultado: 'Negativo' }]
+        }
+      }
+    }
+  }));
+  const tabelaLaudo = documento.split('<p class="titulo-secao">Laudo</p>')[1].split('</table>')[0];
+
+  assert.doesNotMatch(documento, /Exames adicionais/);
+  assert.doesNotMatch(tabelaLaudo, /Exame adicional/);
+  assert.equal((tabelaLaudo.match(/Imunofluorescencia/g) || []).length, 1);
+  assert.equal((tabelaLaudo.match(/Fígado/g) || []).length, 1);
+  assert.match(tabelaLaudo, /Sem lesões observadas/);
 });
 
 test('exames incluídos no Mural por agentes diferentes retornam ao mesmo protocolo sem misturar alvos', () => {

@@ -153,7 +153,9 @@ function dadosBaseTarefa(ficha, item) {
             municipio: '',
             contato: [ficha.veterinario?.celular, ficha.veterinario?.email].filter(Boolean).join(' · ')
         },
-        observacoes: [item?.personalizado ? item.observacoes : am.observacoes,
+        observacoes: [item?.personalizado
+            ? (ficha.laudo?.resultados?.[item.id]?.detalhe || item.observacoes)
+            : am.observacoes,
             identificacoes.length ? `Amostras: ${identificacoes.join(', ')}` : ''].filter(Boolean).join('\n'),
         materialRecebido: [am.especie, am.tipo].filter(Boolean).join(' – ')
     };
