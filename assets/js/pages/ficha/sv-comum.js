@@ -425,6 +425,7 @@ export function renderExamesForm(container, ficha = {}, nomeTVPadrao = null) {
             <div class="sv-exames-grid">
                 ${g.itens.map(i => {
                     const nomePadrao = nomeTVPadrao?.(ficha, i);
+                    const nomePersonalizado = Boolean(ficha.nomesExamesTV?.[i.id]);
                     return `
                     <div class="sv-exame ${exames[i.id] ? 'marcado' : ''} ${i.outro && !g.secao ? 'sv-exame-com-outro' : ''} ${i.nome.length > 28 ? 'sv-exame-longo' : ''}">
                         <label for="ex-${i.id}">
@@ -433,7 +434,8 @@ export function renderExamesForm(container, ficha = {}, nomeTVPadrao = null) {
                         </label>
                         ${i.outro ? `<input type="text" class="sv-exame-outro" data-outro="${i.id}" placeholder="${g.secao ? 'Detalhar' : 'Especificar'}" value="${esc(outros[i.id] || '')}" aria-label="${esc(g.titulo)} - ${esc(i.nome)}: detalhar">` : ''}
                         ${nomePadrao != null ? `
-                            <div class="sv-exame-tv" data-nome-tv-wrap="${i.id}" ${exames[i.id] ? '' : 'hidden'}>
+                            <button type="button" class="sv-exame-tv-btn" data-tv-toggle="${i.id}" aria-controls="nome-tv-${i.id}" aria-expanded="${nomePersonalizado}" ${exames[i.id] ? '' : 'hidden'} title="Alterar nome que aparece na TV">(TV)</button>
+                            <div class="sv-exame-tv" data-nome-tv-wrap="${i.id}" ${exames[i.id] && nomePersonalizado ? '' : 'hidden'}>
                                 <label for="nome-tv-${i.id}">Nome do Exame para aparecer na TV</label>
                                 <input type="text" id="nome-tv-${i.id}" data-nome-tv="${i.id}" data-nome-tv-padrao="${esc(nomePadrao)}" value="${esc(ficha.nomesExamesTV?.[i.id] || nomePadrao)}" aria-label="Nome do Exame para aparecer na TV — ${esc(i.nome)}">
                             </div>` : ''}
@@ -448,6 +450,14 @@ export function renderExamesForm(container, ficha = {}, nomeTVPadrao = null) {
         </fieldset>`;
     }).join('');
 
+    const atualizarVisibilidadeTV = () => {
+        container.querySelectorAll('[data-nome-tv-wrap]').forEach(el => {
+            const cb = container.querySelector(`[data-exame="${el.dataset.nomeTvWrap}"]`);
+            const botao = container.querySelector(`[data-tv-toggle="${el.dataset.nomeTvWrap}"]`);
+            el.hidden = !cb?.checked || botao?.getAttribute('aria-expanded') !== 'true';
+            if (botao) botao.hidden = !cb?.checked;
+        });
+    };
     const atualizar = () => {
         container.querySelectorAll('.sv-exame').forEach(l => {
             l.classList.toggle('marcado', l.querySelector('input[type=checkbox]').checked);
@@ -456,10 +466,7 @@ export function renderExamesForm(container, ficha = {}, nomeTVPadrao = null) {
             const cb = container.querySelector(`[data-exame="${el.dataset.mostrarSe}"]`);
             el.hidden = !cb?.checked;
         });
-        container.querySelectorAll('[data-nome-tv-wrap]').forEach(el => {
-            const cb = container.querySelector(`[data-exame="${el.dataset.nomeTvWrap}"]`);
-            el.hidden = !cb?.checked;
-        });
+        atualizarVisibilidadeTV();
         container.dispatchEvent(new CustomEvent('exames-alterados', { bubbles: true }));
     };
     const atualizarNomesTV = () => {
@@ -478,6 +485,14 @@ export function renderExamesForm(container, ficha = {}, nomeTVPadrao = null) {
         });
     };
     container.addEventListener('change', atualizar);
+    container.addEventListener('click', evento => {
+        const botao = evento.target.closest('[data-tv-toggle]');
+        if (!botao) return;
+        const expandido = botao.getAttribute('aria-expanded') !== 'true';
+        botao.setAttribute('aria-expanded', String(expandido));
+        atualizarVisibilidadeTV();
+        if (expandido) container.querySelector(`[data-nome-tv="${botao.dataset.tvToggle}"]`)?.focus();
+    });
     // Digitar em "Outro" marca o exame automaticamente
     container.querySelectorAll('.sv-exame-outro').forEach(inp => {
         inp.addEventListener('input', () => {

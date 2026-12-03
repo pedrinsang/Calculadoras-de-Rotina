@@ -177,6 +177,9 @@ body.sv-page {
 .sv-exame.marcado .sv-exame-nome { font-weight: 700; text-decoration: underline; color: var(--verde-escuro); }
 .sv-exame-com-outro, .sv-exame-longo { grid-column: 1 / -1; }
 .sv-exame-outro { flex: 1 1 180px; padding: 0.35rem 0.55rem; border: 1px solid #ccc; border-radius: 6px; font-size: 0.95rem; min-width: 0; }
+.sv-exame-tv-btn { border: 1px solid #b8d5c1; border-radius: 999px; background: #fff; color: var(--verde-btn); font-size: 0.72rem; font-weight: 700; padding: 0.15rem 0.45rem; line-height: 1.2; }
+.sv-exame-tv-btn[aria-expanded="true"] { background: var(--verde-bg); }
+.sv-exame-tv-btn[hidden] { display: none; }
 .sv-exame-tv { display: flex; flex: 1 1 100%; flex-direction: column; gap: 0.2rem; min-width: 0; }
 .sv-exame-tv[hidden] { display: none; }
 .sv-exame-tv label { display: block; font-size: 0.75rem; color: #53645a; cursor: text; }
