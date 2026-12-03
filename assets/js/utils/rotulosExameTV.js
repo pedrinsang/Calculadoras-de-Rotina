@@ -64,6 +64,17 @@ export function identificacoesAmostrasTV(tarefa) {
   return [...new Set(identificacoes.map(valor => String(valor || '').trim()).filter(Boolean))];
 }
 
+export function protocoloTarefaTV(tarefa, fallback = '') {
+  const candidatos = [tarefa.fichaSV, tarefa.protocolo, tarefa.id]
+    .map(valor => String(valor || '').trim())
+    .filter(Boolean);
+  const sv = candidatos.map(valor => {
+    const correspondencia = valor.match(/^SV\s*(\d{1,4})\s*\/\s*(\d{2})$/i);
+    return correspondencia ? `SV ${Number(correspondencia[1])}/${correspondencia[2]}` : '';
+  }).find(Boolean);
+  return sv || candidatos[0] || fallback;
+}
+
 export function ordenarGruposPorChegada(grupos) {
   return [...grupos].sort((a, b) => {
     const chegadaA = a.chegada instanceof Date ? a.chegada.getTime() : Infinity;

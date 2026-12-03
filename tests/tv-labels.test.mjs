@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   ehPCR, exameRaivaImunofluorescencia, identificacoesAmostrasTV,
-  nomeExame, nomesExame, ordenarGruposPorChegada, paginarGruposTV
+  nomeExame, nomesExame, ordenarGruposPorChegada, paginarGruposTV,
+  protocoloTarefaTV
 } from '../assets/js/utils/rotulosExameTV.js';
 
 test('a TV mostra o exame de soroneutralização BoHV-1/IBR com o prefixo SN', () => {
@@ -85,4 +86,10 @@ test('a paginação da TV percorre todos os protocolos e volta ao início', () =
   });
   assert.deepEqual(paginarGruposTV(grupos, 2, 7).itens, grupos.slice(14, 16));
   assert.equal(paginarGruposTV(grupos, 3, 7).pagina, 0);
+});
+
+test('a TV recupera e normaliza o protocolo SV dos campos disponíveis da tarefa', () => {
+  assert.equal(protocoloTarefaTV({ fichaSV: 'ficha antiga', id: 'sv 224 / 26' }), 'SV 224/26');
+  assert.equal(protocoloTarefaTV({ protocolo: 'SV 224/26', id: 'amostra-1' }), 'SV 224/26');
+  assert.equal(protocoloTarefaTV({ id: 'amostra-1' }), 'amostra-1');
 });

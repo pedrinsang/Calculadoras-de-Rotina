@@ -5,7 +5,7 @@ import { db } from "../firebase.js";
 import { observarFichas, STATUS } from "../utils/svFichasDB.js";
 import {
   ehPCR, exameRaivaImunofluorescencia, identificacoesAmostrasTV,
-  nomeExame, nomesExame, ordenarGruposPorChegada, paginarGruposTV
+  nomeExame, nomesExame, ordenarGruposPorChegada, paginarGruposTV, protocoloTarefaTV
 } from "../utils/rotulosExameTV.js";
 
 const LINHAS = 7;
@@ -66,7 +66,7 @@ function statusExame(tarefa) {
 function agruparPorProtocolo(lista) {
   const grupos = new Map();
   lista.forEach(({ t, prazo }, indice) => {
-    const protocolo = String(t.fichaSV || t.id || `__sem-protocolo-${indice}`).trim();
+    const protocolo = protocoloTarefaTV(t, `__sem-protocolo-${indice}`);
     if (!grupos.has(protocolo)) grupos.set(protocolo, {
       tarefas: [], prazo, quantidade: 0, chegada: null, amostras: new Set()
     });
